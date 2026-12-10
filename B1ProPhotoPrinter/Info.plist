@@ -25,9 +25,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>需要藍牙權限以連線 300 dpi 熱感照片標籤機（支援 B1 Pro / B21 Pro）並於本機列印照片。</string>
+	<string>需要藍牙權限以連線 300 dpi 藍牙灰階熱感標籤機並於本機列印照片與便條。</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>需要藍牙權限以連線 300 dpi 熱感照片標籤機（支援 B1 Pro / B21 Pro）。</string>
+	<string>需要藍牙權限以連線 300 dpi 藍牙灰階熱感標籤機。</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

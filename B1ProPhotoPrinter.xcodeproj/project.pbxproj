@@ -60,7 +60,7 @@
 		B10000110000000000000001 /* B1ProProtocolAndImagingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = B1ProProtocolAndImagingTests.swift; sourceTree = "<group>"; };
 		B10000120000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B10000130000000000000001 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
-		B20000010000000000000001 /* B1ProPhotoPrinter.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = B1ProPhotoPrinter.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B20000010000000000000001 /* BTphotoprinter.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BTphotoprinter.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B20000020000000000000001 /* B1ProPhotoPrinterTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = B1ProPhotoPrinterTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -190,7 +190,7 @@
 		G100000B0000000000000001 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				B20000010000000000000001 /* B1ProPhotoPrinter.app */,
+				B20000010000000000000001 /* BTphotoprinter.app */,
 				B20000020000000000000001 /* B1ProPhotoPrinterTests.xctest */,
 			);
 			name = Products;
@@ -212,8 +212,8 @@
 			dependencies = (
 			);
 			name = B1ProPhotoPrinter;
-			productName = B1ProPhotoPrinter;
-			productReference = B20000010000000000000001 /* B1ProPhotoPrinter.app */;
+			productName = BTphotoprinter;
+			productReference = B20000010000000000000001 /* BTphotoprinter.app */;
 			productType = "com.apple.product-type.application";
 		};
 		T10000020000000000000001 /* B1ProPhotoPrinterTests */ = {
@@ -465,8 +465,9 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.2.2;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.bluetoothgrayscalelabelprinter;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.btphotoprinter;
+				PRODUCT_MODULE_NAME = B1ProPhotoPrinter;
+				PRODUCT_NAME = BTphotoprinter;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -489,8 +490,9 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.2.2;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.bluetoothgrayscalelabelprinter;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.btphotoprinter;
+				PRODUCT_MODULE_NAME = B1ProPhotoPrinter;
+				PRODUCT_NAME = BTphotoprinter;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -513,12 +515,12 @@
 					"@loader_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.2.2;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.bluetoothgrayscalelabelprinter.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.btphotoprinter.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/B1ProPhotoPrinter.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/B1ProPhotoPrinter";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BTphotoprinter.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/BTphotoprinter";
 			};
 			name = Debug;
 		};
@@ -538,12 +540,12 @@
 					"@loader_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.2.2;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.bluetoothgrayscalelabelprinter.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.btphotoprinter.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/B1ProPhotoPrinter.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/B1ProPhotoPrinter";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BTphotoprinter.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/BTphotoprinter";
 			};
 			name = Release;
 		};
