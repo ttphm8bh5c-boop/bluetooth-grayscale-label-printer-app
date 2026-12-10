@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -28,6 +29,7 @@ enum MacAppActionNotification {
     static let switchToMemo = Notification.Name("MacAppSwitchToMemo")
     static let switchToPhoto = Notification.Name("MacAppSwitchToPhoto")
     static let openPhotoPanel = Notification.Name("MacAppOpenPhotoPanel")
+    static let openPhotosLibrary = Notification.Name("MacAppOpenPhotosLibrary")
     static let pasteClipboardImage = Notification.Name("MacAppPasteClipboardImage")
     static let triggerPrint = Notification.Name("MacAppTriggerPrint")
     static let showPrinterSettings = Notification.Name("MacAppShowPrinterSettings")
@@ -35,7 +37,7 @@ enum MacAppActionNotification {
 }
 
 struct MacMainView: View {
-    static let appVersion = "1.2"
+    static let appVersion = "1.2.1"
 
     @ObservedObject var settings: AppSettingsStore
     @ObservedObject var transport: B1ProBluetoothTransport
@@ -65,6 +67,10 @@ struct MacMainView: View {
     @State private var liveDragOffset: CGSize = .zero
     @State private var isDropTargeted: Bool = false
     @State private var errorMessage: String?
+
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var showPhotosPickerSheet: Bool = false
+    @State private var isLoadingPhoto: Bool = false
 
     @State private var showPrinterPicker: Bool = false
     @State private var showPaperSettings: Bool = false
@@ -133,6 +139,18 @@ struct MacMainView: View {
         .onReceive(NotificationCenter.default.publisher(for: MacAppActionNotification.openPhotoPanel)) { _ in
             openPhotoFilePanel()
         }
+        .onReceive(NotificationCenter.default.publisher(for: MacAppActionNotification.openPhotosLibrary)) { _ in
+            if #available(macOS 14.0, *) {
+                showPhotosPickerSheet = true
+            } else {
+                workspaceMode = .photo
+            }
+        }
+        .onChange(of: selectedPhotoItem) { newItem in
+            guard let item = newItem else { return }
+            loadPhotoFromLibrary(item)
+        }
+        .applyMacPhotosPickerSheet(isPresented: $showPhotosPickerSheet, selection: $selectedPhotoItem)
         .onReceive(NotificationCenter.default.publisher(for: MacAppActionNotification.pasteClipboardImage)) { _ in
             pasteImageFromClipboard()
         }
@@ -394,18 +412,29 @@ struct MacMainView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
-            HStack(spacing: 10) {
-                Button("從 Finder 選擇照片 (⌘O)") {
-                    openPhotoFilePanel()
+            HStack(spacing: 8) {
+                PhotosPicker(selection: $selectedPhotoItem, matching: .images, photoLibrary: .shared()) {
+                    Label("相簿 (⇧⌘O)", systemImage: "photo.on.rectangle")
                 }
                 .buttonStyle(.borderedProminent)
 
-                Button("貼上剪貼簿圖片 (⇧⌘V)") {
+                Button("檔案 (⌘O)") {
+                    openPhotoFilePanel()
+                }
+                .buttonStyle(.bordered)
+
+                Button("貼上 (⇧⌘V)") {
                     pasteImageFromClipboard()
                 }
                 .buttonStyle(.bordered)
             }
             .padding(.top, 4)
+
+            if isLoadingPhoto {
+                ProgressView("正在載入相簿照片…")
+                    .controlSize(.small)
+                    .padding(.top, 2)
+            }
         }
         .padding(28)
         .frame(maxWidth: 420)
@@ -581,22 +610,39 @@ struct MacMainView: View {
 
     private var photoControlsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Button {
-                    openPhotoFilePanel()
-                } label: {
-                    Label("選擇照片", systemImage: "folder")
+            HStack(spacing: 6) {
+                PhotosPicker(selection: $selectedPhotoItem, matching: .images, photoLibrary: .shared()) {
+                    Label("相簿", systemImage: "photo.on.rectangle")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
 
                 Button {
-                    pasteImageFromClipboard()
+                    openPhotoFilePanel()
                 } label: {
-                    Label("貼上圖片", systemImage: "doc.on.clipboard")
+                    Label("檔案", systemImage: "folder")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+
+                Button {
+                    pasteImageFromClipboard()
+                } label: {
+                    Label("貼上", systemImage: "doc.on.clipboard")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .disabled(isLoadingPhoto)
+
+            if isLoadingPhoto {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("正在載入相簿照片…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if sourceCGImage != nil {
@@ -720,7 +766,6 @@ struct MacMainView: View {
         .buttonStyle(.plain)
     }
 
-    @ViewBuilder
     private var activeStatusBanner: AnyView? {
         if let outcome = printOutcome {
             switch outcome {
@@ -1091,6 +1136,36 @@ struct MacMainView: View {
         return makeTransformedCGImage(from: src)
     }
 
+    private func loadPhotoFromLibrary(_ item: PhotosPickerItem) {
+        isLoadingPhoto = true
+        errorMessage = nil
+
+        Task {
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self),
+                      let cgImage = loadNormalizedCGImage(fromData: data) else {
+                    await MainActor.run {
+                        self.isLoadingPhoto = false
+                        self.selectedPhotoItem = nil
+                        self.errorMessage = "無法從相簿讀取此照片。"
+                    }
+                    return
+                }
+                await MainActor.run {
+                    self.isLoadingPhoto = false
+                    self.selectedPhotoItem = nil
+                    self.applyPickedPhoto(cgImage)
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoadingPhoto = false
+                    self.selectedPhotoItem = nil
+                    self.errorMessage = "無法從相簿讀取此照片。"
+                }
+            }
+        }
+    }
+
     private func makeTransformedCGImage(from source: CGImageSource) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -1100,5 +1175,19 @@ struct MacMainView: View {
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
             ?? CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func applyMacPhotosPickerSheet(
+        isPresented: Binding<Bool>,
+        selection: Binding<PhotosPickerItem?>
+    ) -> some View {
+        if #available(macOS 14.0, *) {
+            self.photosPicker(isPresented: isPresented, selection: selection, matching: .images, photoLibrary: .shared())
+        } else {
+            self
+        }
     }
 }

@@ -20,7 +20,12 @@ struct BluetoothGrayscaleLabelPrinterMacApp: App {
         .defaultSize(width: 980, height: 740)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("選擇照片…") {
+                Button("從相簿選擇照片…") {
+                    NotificationCenter.default.post(name: MacAppActionNotification.openPhotosLibrary, object: nil)
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+
+                Button("選擇照片檔案…") {
                     NotificationCenter.default.post(name: MacAppActionNotification.openPhotoPanel, object: nil)
                 }
                 .keyboardShortcut("o", modifiers: [.command])

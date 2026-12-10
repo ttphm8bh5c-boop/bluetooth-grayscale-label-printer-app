@@ -16,6 +16,7 @@ xcrun --sdk macosx swiftc \
   -O \
   -target arm64-apple-macos13.0 \
   -framework AppKit \
+  -framework PhotosUI \
   -framework SwiftUI \
   -framework CoreBluetooth \
   -framework CoreGraphics \
