@@ -17,7 +17,7 @@
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "T10000010000000000000001"
                BuildableName = "BTphotoprinter.app"
-               BlueprintName = "B1ProPhotoPrinter"
+               BlueprintName = "BTphotoprinter"
                ReferencedContainer = "container:B1ProPhotoPrinter.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -73,7 +73,7 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "T10000010000000000000001"
             BuildableName = "BTphotoprinter.app"
-            BlueprintName = "B1ProPhotoPrinter"
+            BlueprintName = "BTphotoprinter"
             ReferencedContainer = "container:B1ProPhotoPrinter.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -90,7 +90,7 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "T10000010000000000000001"
             BuildableName = "BTphotoprinter.app"
-            BlueprintName = "B1ProPhotoPrinter"
+            BlueprintName = "BTphotoprinter"
             ReferencedContainer = "container:B1ProPhotoPrinter.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

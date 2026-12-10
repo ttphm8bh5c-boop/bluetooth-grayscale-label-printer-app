@@ -34,7 +34,7 @@
 			containerPortal = P10000010000000000000001 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = T10000010000000000000001;
-			remoteInfo = B1ProPhotoPrinter;
+			remoteInfo = BTphotoprinter;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -199,9 +199,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		T10000010000000000000001 /* B1ProPhotoPrinter */ = {
+		T10000010000000000000001 /* BTphotoprinter */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = L10000020000000000000001 /* Build configuration list for PBXNativeTarget "B1ProPhotoPrinter" */;
+			buildConfigurationList = L10000020000000000000001 /* Build configuration list for PBXNativeTarget "BTphotoprinter" */;
 			buildPhases = (
 				S10000010000000000000001 /* Sources */,
 				F10000010000000000000001 /* Frameworks */,
@@ -211,7 +211,7 @@
 			);
 			dependencies = (
 			);
-			name = B1ProPhotoPrinter;
+			name = BTphotoprinter;
 			productName = BTphotoprinter;
 			productReference = B20000010000000000000001 /* BTphotoprinter.app */;
 			productType = "com.apple.product-type.application";
@@ -267,7 +267,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				T10000010000000000000001 /* B1ProPhotoPrinter */,
+				T10000010000000000000001 /* BTphotoprinter */,
 				T10000020000000000000001 /* B1ProPhotoPrinterTests */,
 			);
 		};
@@ -324,7 +324,7 @@
 /* Begin PBXTargetDependency section */
 		D10000010000000000000001 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = T10000010000000000000001 /* B1ProPhotoPrinter */;
+			target = T10000010000000000000001 /* BTphotoprinter */;
 			targetProxy = C10000010000000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -561,7 +561,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		L10000020000000000000001 /* Build configuration list for PBXNativeTarget "B1ProPhotoPrinter" */ = {
+		L10000020000000000000001 /* Build configuration list for PBXNativeTarget "BTphotoprinter" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				X10000030000000000000001 /* Debug */,
