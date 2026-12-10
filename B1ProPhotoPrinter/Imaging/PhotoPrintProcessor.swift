@@ -22,6 +22,37 @@ public struct CropTransform: Equatable, Sendable {
     }
 }
 
+/// 5 discrete tone presets for fast, repeatable thermal-paper grayscale tuning.
+public enum ToneLevel: Int, CaseIterable, Identifiable, Sendable {
+    case veryLight = -2
+    case light = -1
+    case standard = 0
+    case dark = 1
+    case veryDark = 2
+
+    public var id: Int { rawValue }
+
+    public var toneOffset: Double {
+        switch self {
+        case .veryLight: return -0.80
+        case .light:     return -0.40
+        case .standard:  return  0.00
+        case .dark:      return  0.40
+        case .veryDark:  return  0.80
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .veryLight: return "最淺"
+        case .light:     return "較淺"
+        case .standard:  return "標準"
+        case .dark:      return "較深"
+        case .veryDark:  return "最深"
+        }
+    }
+}
+
 /// Image tone, anti-moiré, and polarity options for 300 dpi thermal printing.
 public struct ImageAdjustmentOptions: Equatable, Sendable {
     public var toneOffset: Double = 0.0     // -1.0 (較淺) ... +1.0 (較深)
@@ -33,6 +64,14 @@ public struct ImageAdjustmentOptions: Equatable, Sendable {
         self.antiMoireEnabled = antiMoireEnabled
         self.invertColors = invertColors
     }
+}
+
+/// Cached post-crop, post-anti-moiré luminance buffer so tone, invert, and render-mode changes run instantaneously.
+public struct PreparedLuminanceStage: Sendable {
+    public let width: Int
+    public let height: Int
+    public let luminance: [Float]
+    public let photoMask: [Bool]
 }
 
 /// Output rasterized print job paired with a 1:1 WYSIWYG grayscale preview image.
@@ -66,6 +105,29 @@ public enum PhotoPrintProcessor {
         crop: CropTransform,
         adjustments: ImageAdjustmentOptions
     ) -> ProcessedPrintOutput? {
+        guard let stage = prepareLuminanceStage(
+            cgImage: cgImage,
+            paperConfig: paperConfig,
+            crop: crop,
+            antiMoireEnabled: adjustments.antiMoireEnabled
+        ) else {
+            return nil
+        }
+
+        return applyToneAndFinalize(
+            stage: stage,
+            paperConfig: paperConfig,
+            adjustments: adjustments
+        )
+    }
+
+    /// Runs the geometry crop, optional 2D FFT anti-moiré filtering, and Lanczos resampling once per crop/paper state.
+    public static func prepareLuminanceStage(
+        cgImage: CGImage,
+        paperConfig: LabelPaperConfig,
+        crop: CropTransform,
+        antiMoireEnabled: Bool
+    ) -> PreparedLuminanceStage? {
         let targetW = paperConfig.widthPx
         let targetH = paperConfig.heightPx
         guard targetW > 0, targetH > 0, cgImage.width > 0, cgImage.height > 0 else {
@@ -80,29 +142,50 @@ public enum PhotoPrintProcessor {
             crop: crop
         )
 
-        var luminance: [Float]?
-        if adjustments.antiMoireEnabled {
+        let luminance: [Float]?
+        if antiMoireEnabled {
             luminance = renderAntiMoireAzimuthalFFT(cgImage: cgImage, geometry: geometry)
         } else {
             luminance = renderBilinearGrayscaleCGContext(cgImage: cgImage, geometry: geometry)
         }
 
-        guard var buffer = luminance, buffer.count == targetW * targetH else {
+        guard let buffer = luminance, buffer.count == targetW * targetH else {
             return nil
         }
 
         let photoMask = buildPhotoMask(geometry: geometry)
+        return PreparedLuminanceStage(
+            width: targetW,
+            height: targetH,
+            luminance: buffer,
+            photoMask: photoMask
+        )
+    }
+
+    /// Applies tone curve, optional inversion, dithering/quantization, and registration margin padding on a prepared stage.
+    public static func applyToneAndFinalize(
+        stage: PreparedLuminanceStage,
+        paperConfig: LabelPaperConfig,
+        adjustments: ImageAdjustmentOptions
+    ) -> ProcessedPrintOutput? {
+        guard stage.width > 0, stage.height > 0,
+              stage.luminance.count == stage.width * stage.height,
+              stage.photoMask.count == stage.luminance.count else {
+            return nil
+        }
+
+        var buffer = stage.luminance
         applyPureWhiteAnchoredToneAdjustment(
             &buffer,
-            photoMask: photoMask,
+            photoMask: stage.photoMask,
             toneOffset: adjustments.toneOffset,
             invertColors: adjustments.invertColors
         )
 
         return finalizeOutput(
             luminance: buffer,
-            width: targetW,
-            height: targetH,
+            width: stage.width,
+            height: stage.height,
             renderMode: paperConfig.renderMode,
             topRegistrationShift: paperConfig.effectiveTopOffsetPx
         )

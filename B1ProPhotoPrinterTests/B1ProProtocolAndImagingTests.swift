@@ -502,6 +502,60 @@ final class B1ProProtocolAndImagingTests: XCTestCase {
         XCTAssertLessThan(lighterDots, darkerDots)
     }
 
+    func testFiveStepTonePresetsMonotonicAndMatchesCachedPipeline() throws {
+        XCTAssertEqual(ToneLevel.allCases.count, 5)
+        XCTAssertEqual(
+            ToneLevel.allCases,
+            [.veryLight, .light, .standard, .dark, .veryDark]
+        )
+
+        let grayImage = try makeSolidCGImage(width: 300, height: 400, grayByte: 128)
+        let config = LabelPaperConfig(preset: .t40x60, renderMode: .grayscale16)
+        let crop = CropTransform()
+
+        let stage = try XCTUnwrap(
+            PhotoPrintProcessor.prepareLuminanceStage(
+                cgImage: grayImage,
+                paperConfig: config,
+                crop: crop,
+                antiMoireEnabled: true
+            )
+        )
+
+        var previousLuminance = 2.0
+        for level in ToneLevel.allCases {
+            let adjustments = ImageAdjustmentOptions(
+                toneOffset: level.toneOffset,
+                antiMoireEnabled: true,
+                invertColors: false
+            )
+            let direct = try XCTUnwrap(
+                PhotoPrintProcessor.process(
+                    cgImage: grayImage,
+                    paperConfig: config,
+                    crop: crop,
+                    adjustments: adjustments
+                )
+            )
+            let cached = try XCTUnwrap(
+                PhotoPrintProcessor.applyToneAndFinalize(
+                    stage: stage,
+                    paperConfig: config,
+                    adjustments: adjustments
+                )
+            )
+
+            XCTAssertEqual(direct.meanLuminance, cached.meanLuminance, accuracy: 1e-9)
+            guard case .gray16(let directLevels) = direct.job.payload,
+                  case .gray16(let cachedLevels) = cached.job.payload else {
+                return XCTFail("Expected gray16 job payloads")
+            }
+            XCTAssertEqual(directLevels, cachedLevels)
+            XCTAssertLessThan(cached.meanLuminance, previousLuminance)
+            previousLuminance = cached.meanLuminance
+        }
+    }
+
     func testPortraitAndLandscapeRotationCropProducesExactDimensions() throws {
         let portraitSrc = try makeSolidCGImage(width: 600, height: 1000, grayByte: 160)
         let landscapeSrc = try makeSolidCGImage(width: 1200, height: 800, grayByte: 160)

@@ -31,7 +31,7 @@ Connect directly via Core Bluetooth with no account login, no network requests, 
 
 - **Local-Only Photo Picking & Interactive Framing**: Opens directly to `PHPickerViewController` (single selection, no full photo library permission required), supporting pinch-to-zoom, drag-to-crop, 90° clockwise rotation, and automatic 90° orientation matching for landscape photos on portrait label rolls.
 - **Automatic 2D FFT Anti-Moiré (`vDSP_fft2d_zip`)**: Uses Apple Accelerate azimuthal-baseline 2D FFT notch filtering to automatically suppress periodic horizontal/grid scanlines when photographing CRT or LCD monitors while keeping fine text and measurement ticks sharp.
-- **Native 16-Level Grayscale (`0x8D`) & Monochrome Dithering (`0x84`/`0x85`)**: Defaults to 300 dpi native 16-level grayscale output and offers one-tap switching to serpentine Floyd-Steinberg black-and-white dithering, plus a live light/dark gamma slider and invert toggle.
+- **Native 16-Level Grayscale (`0x8D`) & 5-Step Instant Tone Presets**: Defaults to 300 dpi native 16-level grayscale output with one-tap switching to serpentine Floyd-Steinberg dithering (`0x84`/`0x85`), invert, and 5 instant tone levels (`Very Light` to `Very Dark`) powered by a cached luminance stage.
 - **RFID Auto Paper-Type Detection & Registration**: Reads roll RFID metadata (`0x1A` → `0x1B`) on connect and automatically applies sensor modes — Gap (`1`), Black Mark / Photo Paper (`2`), Continuous (`3`), and Perforated (`4`) — including centered top lead-in padding for `T54*80-100` photo labels.
 - **Strict Local Privacy**: Zero `URLSession` calls, zero analytics SDKs, no temporary image files written to disk, and no image data in logs. `UserDefaults` stores only the last printer UUID/name and label size preferences.
 

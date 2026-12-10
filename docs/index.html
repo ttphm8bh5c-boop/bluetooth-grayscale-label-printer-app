@@ -693,10 +693,10 @@
 
         <div class="step-card">
           <div class="step-num">2</div>
-          <h3 data-lang="zh">去摩爾紋、縮放裁切與深淺</h3>
-          <h3 data-lang="en">De-Moiré, Crop &amp; Tone</h3>
-          <p data-lang="zh">支援雙指縮放、拖曳構圖、90° 旋轉、2D FFT 去掃描線條紋與即時預覽 16 灰階／黑白抖色效果。</p>
-          <p data-lang="en">Pinch-to-zoom, drag-to-crop, 90° rotate, 2D FFT scanline suppression, and live WYSIWYG grayscale preview.</p>
+          <h3 data-lang="zh">去摩爾紋、縮放裁切與 5 檔深淺</h3>
+          <h3 data-lang="en">De-Moiré, Crop &amp; 5-Step Tone</h3>
+          <p data-lang="zh">支援雙指縮放、拖曳構圖、90° 旋轉、2D FFT 去掃描線條紋與 5 檔（最淺～最深）即時預覽切換。</p>
+          <p data-lang="en">Pinch-to-zoom, drag-to-crop, 90° rotate, 2D FFT scanline suppression, and instant 5-level tone presets.</p>
         </div>
 
         <div class="step-card">
@@ -736,10 +736,10 @@
           <h3 data-lang="zh">原生 16 階灰階（0x8D）與抖色切換</h3>
           <h3 data-lang="en">Native 16-Grayscale (0x8D) &amp; Dithering</h3>
           <p data-lang="zh">
-            支援 Pro 機型 300 dpi 原生 16 階灰階封包（<code>0x8D</code> RLE 壓縮），呈現細膩層次；亦可一鍵切換蛇行 Floyd-Steinberg 黑白抖色（<code>0x84</code>／<code>0x85</code>）印製高對比文件或條碼。
+            支援 Pro 機型 300 dpi 原生 16 階灰階封包（<code>0x8D</code> RLE 壓縮）與「最淺／較淺／標準／較深／最深」5 檔快速調色（搭配亮度快取免重算 FFT），亦可一鍵切換蛇行 Floyd-Steinberg 黑白抖色（<code>0x84</code>／<code>0x85</code>）。
           </p>
           <p data-lang="en">
-            Encodes native 300 dpi 16-level grayscale rows (<code>0x8D</code> RLE) for smooth tonal gradients, or switches with one tap to serpentine Floyd-Steinberg 1-bit dithering (<code>0x84</code>/<code>0x85</code>).
+            Encodes native 300 dpi 16-level grayscale rows (<code>0x8D</code> RLE) with 5 instant tone presets backed by a cached luminance buffer, or switches with one tap to serpentine Floyd-Steinberg 1-bit dithering (<code>0x84</code>/<code>0x85</code>).
           </p>
         </div>
 

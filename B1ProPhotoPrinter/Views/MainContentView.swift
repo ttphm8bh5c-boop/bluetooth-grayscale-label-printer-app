@@ -14,12 +14,22 @@ struct MainContentView: View {
 
     @State private var sourceCGImage: CGImage?
     @State private var crop = CropTransform()
-    @State private var toneOffset: Double = 0.0
+    @State private var toneLevel: ToneLevel = .standard
     @State private var invertColors: Bool = false
 
+    @State private var cachedStage: PreparedLuminanceStage?
+    @State private var cachedStageKey: StageCacheKey?
     @State private var processedOutput: ProcessedPrintOutput?
     @State private var isRendering = false
     @State private var renderTask: Task<Void, Never>?
+
+    private struct StageCacheKey: Equatable {
+        let imageIdentity: ObjectIdentifier
+        let widthPx: Int
+        let heightPx: Int
+        let crop: CropTransform
+        let antiMoireEnabled: Bool
+    }
 
     // Smooth interactive gesture deltas committed when gesture ends
     @State private var liveDragOffset: CGSize = .zero
@@ -71,9 +81,9 @@ struct MainContentView: View {
                     scheduleRender(immediate: true)
                 }
             }
-            .onChange(of: toneOffset) { _ in
+            .onChange(of: toneLevel) { _ in
                 if sourceCGImage != nil {
-                    scheduleRender(immediate: false)
+                    scheduleRender(immediate: true)
                 }
             }
             .onChange(of: invertColors) { _ in
@@ -94,8 +104,10 @@ struct MainContentView: View {
                         pickerErrorMessage = nil
                         sourceCGImage = cgImage
                         crop = defaultCrop(for: cgImage, paperConfig: settings.paperConfig)
-                        toneOffset = 0.0
+                        toneLevel = .standard
                         invertColors = false
+                        cachedStage = nil
+                        cachedStageKey = nil
                         liveDragOffset = .zero
                         livePinchScale = 1.0
                         printOutcome = nil
@@ -383,30 +395,21 @@ struct MainContentView: View {
 
     private var controlsPanel: some View {
         VStack(spacing: 10) {
-            VStack(spacing: 4) {
-                HStack(spacing: 10) {
-                    Text("較淺")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Text("深淺")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
 
-                    Slider(value: $toneOffset, in: -1.0...1.0, step: 0.02)
-                        .disabled(transport.isPrinting)
-
-                    Text("較深")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-
-                    if abs(toneOffset) > 0.01 {
-                        Button("重設") {
-                            toneOffset = 0.0
-                        }
-                        .font(.caption2)
-                        .buttonStyle(.bordered)
-                        .disabled(transport.isPrinting)
+                Picker("灰階深淺", selection: $toneLevel) {
+                    ForEach(ToneLevel.allCases) { level in
+                        Text(level.shortLabel).tag(level)
                     }
                 }
+                .pickerStyle(.segmented)
+                .disabled(transport.isPrinting)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
@@ -690,10 +693,38 @@ struct MainContentView: View {
         let paperConfig = settings.paperConfig
         let currentCrop = crop
         let adjustments = ImageAdjustmentOptions(
-            toneOffset: toneOffset,
+            toneOffset: toneLevel.toneOffset,
             antiMoireEnabled: paperConfig.antiMoireEnabled,
             invertColors: invertColors
         )
+
+        let stageKey = StageCacheKey(
+            imageIdentity: ObjectIdentifier(cgImage),
+            widthPx: paperConfig.widthPx,
+            heightPx: paperConfig.heightPx,
+            crop: currentCrop,
+            antiMoireEnabled: paperConfig.antiMoireEnabled
+        )
+
+        if cachedStageKey == stageKey, let existingStage = cachedStage {
+            renderTask = Task {
+                let output: ProcessedPrintOutput? = await withCheckedContinuation { continuation in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let rendered = PhotoPrintProcessor.applyToneAndFinalize(
+                            stage: existingStage,
+                            paperConfig: paperConfig,
+                            adjustments: adjustments
+                        )
+                        continuation.resume(returning: rendered)
+                    }
+                }
+
+                guard !Task.isCancelled else { return }
+                self.processedOutput = output
+                self.isRendering = false
+            }
+            return
+        }
 
         isRendering = true
         renderTask = Task {
@@ -702,20 +733,32 @@ struct MainContentView: View {
                 if Task.isCancelled { return }
             }
 
-            let output: ProcessedPrintOutput? = await withCheckedContinuation { continuation in
+            let result: (PreparedLuminanceStage?, ProcessedPrintOutput?) = await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let rendered = PhotoPrintProcessor.process(
+                    guard let newStage = PhotoPrintProcessor.prepareLuminanceStage(
                         cgImage: cgImage,
                         paperConfig: paperConfig,
                         crop: currentCrop,
+                        antiMoireEnabled: paperConfig.antiMoireEnabled
+                    ) else {
+                        continuation.resume(returning: (nil, nil))
+                        return
+                    }
+                    let rendered = PhotoPrintProcessor.applyToneAndFinalize(
+                        stage: newStage,
+                        paperConfig: paperConfig,
                         adjustments: adjustments
                     )
-                    continuation.resume(returning: rendered)
+                    continuation.resume(returning: (newStage, rendered))
                 }
             }
 
             guard !Task.isCancelled else { return }
-            self.processedOutput = output
+            if let newStage = result.0 {
+                self.cachedStage = newStage
+                self.cachedStageKey = stageKey
+            }
+            self.processedOutput = result.1
             self.isRendering = false
         }
     }
