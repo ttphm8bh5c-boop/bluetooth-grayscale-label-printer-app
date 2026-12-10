@@ -635,7 +635,7 @@
           <div class="badges">
             <span class="badge green" data-lang="zh">100% 離線 · 零網路連線</span>
             <span class="badge green" data-lang="en">100% Offline · Zero Network</span>
-            <span class="badge">iOS 16+ · SwiftUI</span>
+            <span class="badge">iOS 16+ · macOS 13+</span>
             <span class="badge">300 dpi · 576 px</span>
             <span class="badge" data-lang="zh">原生 16 階灰階（0x8D）</span>
             <span class="badge" data-lang="en">Native 16-Grayscale (0x8D)</span>
@@ -645,13 +645,13 @@
           <h1 data-lang="en">Bluetooth Grayscale Label Printer App</h1>
 
           <p class="hero-lead" data-lang="zh">
-            專為支援 <strong>300 dpi 與 16 階灰階（Protocol V4）</strong> 的熱感相片／標籤印表機打造的純離線 iOS App。
-            透過 Core Bluetooth 直接連線列印，無需帳號、不傳送任何影像至雲端，並內建 2D FFT 自動消除翻拍螢幕摩爾紋與 RFID 黑標紙精準對位。
+            專為支援 <strong>300 dpi 與 16 階灰階（Protocol V4）</strong> 的熱感相片／標籤印表機打造的純離線 iOS 與 macOS 桌面版 App。
+            透過 Core Bluetooth 直接連線列印便條紙與照片，無需帳號、不傳送任何影像至雲端，並內建 2D FFT 自動消除翻拍螢幕摩爾紋與 RFID 黑標紙精準對位。
           </p>
           <p class="hero-lead" data-lang="en">
-            A 100% offline SwiftUI iOS app for thermal photo and label printers supporting
+            A 100% offline SwiftUI iOS &amp; macOS desktop app for thermal photo and label printers supporting
             <strong>300 dpi &amp; native 16-level grayscale (Protocol V4)</strong>.
-            Print directly over Core Bluetooth with no account login, zero cloud dependency, automatic 2D FFT anti-moiré filtering for photographed displays, and RFID black-mark alignment.
+            Print sticky notes and photos directly over Core Bluetooth with no account login, zero cloud dependency, automatic 2D FFT anti-moiré filtering, and RFID black-mark alignment.
           </p>
 
           <div class="cta-row">
@@ -854,7 +854,10 @@ xcodebuild \
   -project "B1ProPhotoPrinter.xcodeproj" \
   -scheme "B1ProPhotoPrinter" \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-  test</code></pre>
+  test
+
+# Build the macOS Desktop App (Sticky-Note &amp; Photo Printer)
+bash MacApp/scripts/build_macos_app.sh</code></pre>
       </div>
     </section>
 
