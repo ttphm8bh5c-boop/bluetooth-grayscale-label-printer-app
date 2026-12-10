@@ -556,6 +556,83 @@ final class B1ProProtocolAndImagingTests: XCTestCase {
         }
     }
 
+    func testMemoNoteRendererStylesOverflowAndPrintPipeline() throws {
+        let t54 = LabelPaperConfig(preset: .t54x80Photo, renderMode: .grayscale16)
+        for style in MemoNoteStyle.allCases {
+            let content = MemoNoteContent(
+                title: "測試便條",
+                body: "- 第一項待辦事項\n- 第二項待辦事項\n第三行中文測試 ABC 123",
+                showTimestamp: true,
+                style: style,
+                fontSize: .medium,
+                alignment: .leading
+            )
+            let rendered = try XCTUnwrap(MemoNoteRenderer.render(content: content, paperConfig: t54))
+            XCTAssertEqual(rendered.cgImage.width, 576)
+            XCTAssertEqual(rendered.cgImage.height, 810)
+            XCTAssertFalse(rendered.didTruncate, "Short note should not truncate for \(style)")
+
+            let printOut = try XCTUnwrap(
+                PhotoPrintProcessor.process(
+                    cgImage: rendered.cgImage,
+                    paperConfig: t54,
+                    crop: CropTransform(),
+                    adjustments: ImageAdjustmentOptions(toneOffset: ToneLevel.standard.toneOffset, antiMoireEnabled: false)
+                )
+            )
+            XCTAssertGreaterThan(printOut.meanLuminance, 0.2)
+            XCTAssertLessThan(printOut.meanLuminance, 0.999)
+        }
+
+        let overflowBody = (1...40).map { "第 \($0) 行超過高度的測試文字內容 ABC" }.joined(separator: "\n")
+        let smallPaper = LabelPaperConfig(preset: .t50x30, renderMode: .ditheredMono)
+        for style in [MemoNoteStyle.framed, .checklist] {
+            let content = MemoNoteContent(title: "超長測試", body: overflowBody, showTimestamp: true, style: style, fontSize: .large)
+            let rendered = try XCTUnwrap(MemoNoteRenderer.render(content: content, paperConfig: smallPaper))
+            XCTAssertTrue(rendered.didTruncate, "Overflow text should report didTruncate = true for \(style)")
+        }
+    }
+
+    func testPackRowStreamForBLEPreservesBytesAndReducesChunkCount() {
+        let width = 576
+        let height = 50
+        var levels = [UInt8](repeating: 0, count: width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                levels[y * width + x] = UInt8((x * 7 + y * 3) % 16)
+            }
+        }
+
+        let packets = NiimbotProtocolCodec.encodeGray16Rows(levels: levels, width: width, height: height)
+        XCTAssertEqual(packets.count, height)
+
+        let mtu = 185
+        let packedChunks = NiimbotProtocolCodec.packRowStreamForBLE(packets, maxChunkLength: mtu)
+        XCTAssertGreaterThan(packedChunks.count, 1)
+
+        for chunk in packedChunks.dropLast() {
+            XCTAssertEqual(chunk.count, mtu)
+        }
+        XCTAssertGreaterThanOrEqual(packedChunks.last?.count ?? 0, 1)
+        XCTAssertLessThanOrEqual(packedChunks.last?.count ?? Int.max, mtu)
+
+        var expectedStream = Data()
+        var perPacketChunkCount = 0
+        for pkt in packets {
+            let bytes = pkt.toBytes()
+            expectedStream.append(bytes)
+            perPacketChunkCount += NiimbotProtocolCodec.chunkForBLE(bytes, maxChunkLength: mtu).count
+        }
+
+        var actualStream = Data()
+        for chunk in packedChunks {
+            actualStream.append(chunk)
+        }
+
+        XCTAssertEqual(actualStream, expectedStream)
+        XCTAssertLessThan(packedChunks.count, perPacketChunkCount)
+    }
+
     func testPortraitAndLandscapeRotationCropProducesExactDimensions() throws {
         let portraitSrc = try makeSolidCGImage(width: 600, height: 1000, grayByte: 160)
         let landscapeSrc = try makeSolidCGImage(width: 1200, height: 800, grayByte: 160)

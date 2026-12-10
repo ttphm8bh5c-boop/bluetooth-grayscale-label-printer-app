@@ -364,6 +364,26 @@ public enum NiimbotProtocolCodec {
         return chunks
     }
 
+    /// Concatenates serialized row frames into a continuous byte stream sliced into full BLE MTU chunks.
+    /// Eliminates half-empty per-row tail writes so dense 16-grayscale photos stream ahead of printhead feed speed.
+    public static func packRowStreamForBLE(_ packets: [WirePacket], maxChunkLength: Int) -> [Data] {
+        let limit = max(20, maxChunkLength)
+        var totalBytes = 0
+        let serialized: [Data] = packets.map { pkt in
+            let bytes = pkt.toBytes()
+            totalBytes += bytes.count
+            return bytes
+        }
+        guard totalBytes > 0 else { return [] }
+
+        var stream = Data()
+        stream.reserveCapacity(totalBytes)
+        for frame in serialized {
+            stream.append(frame)
+        }
+        return chunkForBLE(stream, maxChunkLength: limit)
+    }
+
     // MARK: - Response Decoders
 
     /// Decodes protocol version from `0xB5` (`In_PrinterStatusData`) response bytes.

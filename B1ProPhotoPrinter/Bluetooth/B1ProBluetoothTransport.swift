@@ -146,8 +146,10 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
     private var printErrorDuringJob: NiimbotPrintErrorCode?
     private var autoReconnectAttempted = false
 
-    /// Pacing interval between unacked BLE writes (validated for iOS CoreBluetooth + B1 Pro).
+    /// Pacing interval between unacked control BLE writes (validated for iOS CoreBluetooth + B1 Pro).
     private let writePaceNanoseconds: UInt64 = 10_000_000 // 10 ms
+    /// Tighter pacing used when streaming full-MTU packed raster row chunks ahead of thermal printhead feed.
+    private let rowStreamPaceNanoseconds: UInt64 = 4_000_000 // 4 ms
 
     public init(settings: AppSettingsStore) {
         self.settings = settings
@@ -364,7 +366,7 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
                 timeoutSeconds: 2.0
             )
 
-            // 6. Encode & stream image row packets (unbundled, paced for CoreBluetooth reliability)
+            // 6. Encode & stream image rows packed into full-MTU BLE chunks so dense 16-gray data never starves the printhead
             committedToPrinter = true
             let rowPackets: [WirePacket]
             switch job.payload {
@@ -382,17 +384,10 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
                 )
             }
 
-            let totalRows = max(1, rowPackets.count)
-            for (index, packet) in rowPackets.enumerated() {
-                if let err = printErrorDuringJob {
-                    return .failed(err.localizedDescriptionZh)
-                }
-                try await sendPacket(packet)
-                if index % 8 == 0 || index == totalRows - 1 {
-                    let frac = 0.10 + 0.60 * Double(index + 1) / Double(totalRows)
-                    let pct = Int((frac * 100).rounded())
-                    onProgress("傳送影像資料 \(pct)%…", frac)
-                }
+            try await streamRowPackets(rowPackets) { completedChunks, totalChunks in
+                let frac = 0.10 + 0.60 * Double(completedChunks) / Double(max(1, totalChunks))
+                let pct = Int((frac * 100).rounded())
+                onProgress("傳送影像資料 \(pct)%…", frac)
             }
 
             if let err = printErrorDuringJob {
@@ -448,9 +443,9 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
             return .confirmedPrinted
         } catch let transportError as B1ProTransportError {
             if committedToPrinter {
-                return .ambiguousResult("\(transportError.localizedDescription ?? "通訊中斷") 請確認是否已出紙，再決定是否重印。")
+                return .ambiguousResult("\(transportError.localizedDescription) 請確認是否已出紙，再決定是否重印。")
             }
-            return .failed(transportError.localizedDescription ?? "列印失敗")
+            return .failed(transportError.localizedDescription)
         } catch {
             if committedToPrinter {
                 return .ambiguousResult("送印過程中斷，請確認是否已出紙，再決定是否重印。")
@@ -598,6 +593,52 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
             if let self, let idx = self.packetWaiters.firstIndex(where: { $0.id == waiterID }) {
                 let removed = self.packetWaiters.remove(at: idx)
                 removed.continuation.resume(throwing: B1ProTransportError.timeout(String(format: "0x%02X", packet.command)))
+            }
+        }
+    }
+
+    private func streamRowPackets(
+        _ packets: [WirePacket],
+        onProgress: (Int, Int) -> Void
+    ) async throws {
+        guard let peripheral = activePeripheral,
+              peripheral.state == .connected,
+              let characteristic = activeCharacteristic else {
+            throw B1ProTransportError.disconnected("印表機未連線")
+        }
+
+        let maxLen = max(20, peripheral.maximumWriteValueLength(for: .withoutResponse))
+        let chunks = NiimbotProtocolCodec.packRowStreamForBLE(packets, maxChunkLength: maxLen)
+        let totalChunks = chunks.count
+        guard totalChunks > 0 else { return }
+
+        for (index, chunk) in chunks.enumerated() {
+            if printErrorDuringJob != nil {
+                return
+            }
+
+            if !peripheral.canSendWriteWithoutResponse {
+                try await withTimeout(seconds: 2.0, label: "BLE 緩衝就緒") {
+                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                        self.readyToWriteContinuation = continuation
+                    }
+                } onTimeout: { [weak self] in
+                    if let cont = self?.readyToWriteContinuation {
+                        self?.readyToWriteContinuation = nil
+                        cont.resume(throwing: B1ProTransportError.timeout("BLE 寫入緩衝逾時"))
+                    }
+                }
+            }
+
+            guard peripheral.state == .connected else {
+                throw B1ProTransportError.disconnected("寫入期間連線中斷")
+            }
+
+            peripheral.writeValue(chunk, for: characteristic, type: .withoutResponse)
+            try await Task.sleep(nanoseconds: rowStreamPaceNanoseconds)
+
+            if index % 8 == 0 || index == totalChunks - 1 {
+                onProgress(index + 1, totalChunks)
             }
         }
     }

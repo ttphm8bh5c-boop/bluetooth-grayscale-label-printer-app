@@ -1,4 +1,19 @@
 import SwiftUI
+import UIKit
+
+private enum WorkspaceMode: String, CaseIterable, Identifiable {
+    case photo
+    case memo
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .photo: return "照片"
+        case .memo: return "便條紙"
+        }
+    }
+}
 
 struct MainContentView: View {
     @ObservedObject var settings: AppSettingsStore
@@ -12,6 +27,18 @@ struct MainContentView: View {
     @State private var isLoadingPhoto = false
     @State private var pickerErrorMessage: String?
 
+    @State private var workspaceMode: WorkspaceMode = .photo
+    @State private var memo = MemoNoteContent(
+        title: "今日便條",
+        body: "- 確認事項與文件\n- 補印備忘貼紙\n- 下班前整理桌面",
+        showTimestamp: true,
+        style: .checklist,
+        fontSize: .medium,
+        alignment: .leading
+    )
+    @State private var memoDidTruncate: Bool = false
+    @State private var showMemoEditor: Bool = false
+
     @State private var sourceCGImage: CGImage?
     @State private var crop = CropTransform()
     @State private var toneLevel: ToneLevel = .standard
@@ -24,7 +51,9 @@ struct MainContentView: View {
     @State private var renderTask: Task<Void, Never>?
 
     private struct StageCacheKey: Equatable {
-        let imageIdentity: ObjectIdentifier
+        let mode: WorkspaceMode
+        let imageIdentity: ObjectIdentifier?
+        let memoHash: Int
         let widthPx: Int
         let heightPx: Int
         let crop: CropTransform
@@ -41,13 +70,22 @@ struct MainContentView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 topStatusBar
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
 
-                if let cgImage = sourceCGImage {
-                    previewStage(sourceImage: cgImage)
+                Picker("模式", selection: $workspaceMode) {
+                    ForEach(WorkspaceMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .disabled(transport.isPrinting)
+                .padding(.horizontal, 16)
+
+                if workspaceMode == .memo || sourceCGImage != nil {
+                    previewStage
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding(.horizontal, 16)
 
@@ -71,23 +109,36 @@ struct MainContentView: View {
             .background(Color(.systemGroupedBackground).ignoresSafeArea())
             .navigationBarHidden(true)
             .onAppear {
-                if !hasPresentedInitialPicker && sourceCGImage == nil {
+                if !hasPresentedInitialPicker && sourceCGImage == nil && workspaceMode == .photo {
                     hasPresentedInitialPicker = true
                     showPhotoPicker = true
+                } else {
+                    scheduleRender(immediate: true)
+                }
+            }
+            .onChange(of: workspaceMode) { _ in
+                printOutcome = nil
+                if workspaceMode == .memo || sourceCGImage != nil {
+                    scheduleRender(immediate: true)
+                }
+            }
+            .onChange(of: memo) { _ in
+                if workspaceMode == .memo {
+                    scheduleRender(immediate: true)
                 }
             }
             .onChange(of: settings.paperConfig) { _ in
-                if sourceCGImage != nil {
+                if workspaceMode == .memo || sourceCGImage != nil {
                     scheduleRender(immediate: true)
                 }
             }
             .onChange(of: toneLevel) { _ in
-                if sourceCGImage != nil {
+                if workspaceMode == .memo || sourceCGImage != nil {
                     scheduleRender(immediate: true)
                 }
             }
             .onChange(of: invertColors) { _ in
-                if sourceCGImage != nil {
+                if workspaceMode == .memo || sourceCGImage != nil {
                     scheduleRender(immediate: true)
                 }
             }
@@ -130,6 +181,9 @@ struct MainContentView: View {
             }
             .sheet(isPresented: $showPaperSettings) {
                 PaperSettingsSheet(settings: settings)
+            }
+            .sheet(isPresented: $showMemoEditor) {
+                MemoEditorSheet(memo: $memo)
             }
         }
     }
@@ -260,7 +314,7 @@ struct MainContentView: View {
 
     // MARK: - Center WYSIWYG Preview Stage
 
-    private func previewStage(sourceImage: CGImage) -> some View {
+    private var previewStage: some View {
         let previewWidth = processedOutput?.widthPx ?? settings.paperConfig.widthPx
         let previewHeight = processedOutput?.heightPx ?? settings.paperConfig.heightPx
         let aspectRatio = CGFloat(previewWidth) / CGFloat(max(1, previewHeight))
@@ -280,8 +334,8 @@ struct MainContentView: View {
                             .interpolation(.none)
                             .scaledToFill()
                             .frame(width: cardSize.width, height: cardSize.height)
-                            .scaleEffect(livePinchScale)
-                            .offset(liveDragOffset)
+                            .scaleEffect(workspaceMode == .photo ? livePinchScale : 1.0)
+                            .offset(workspaceMode == .photo ? liveDragOffset : .zero)
                             .clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     } else {
@@ -307,14 +361,19 @@ struct MainContentView: View {
                 }
                 .frame(width: cardSize.width, height: cardSize.height)
                 .contentShape(Rectangle())
+                .onTapGesture {
+                    if workspaceMode == .memo && !transport.isPrinting {
+                        showMemoEditor = true
+                    }
+                }
                 .gesture(
                     DragGesture()
                         .onChanged { value in
-                            guard !transport.isPrinting else { return }
+                            guard workspaceMode == .photo, !transport.isPrinting else { return }
                             liveDragOffset = value.translation
                         }
                         .onEnded { value in
-                            guard !transport.isPrinting else {
+                            guard workspaceMode == .photo, !transport.isPrinting else {
                                 liveDragOffset = .zero
                                 return
                             }
@@ -329,11 +388,11 @@ struct MainContentView: View {
                 .simultaneousGesture(
                     MagnificationGesture()
                         .onChanged { value in
-                            guard !transport.isPrinting else { return }
+                            guard workspaceMode == .photo, !transport.isPrinting else { return }
                             livePinchScale = value
                         }
                         .onEnded { value in
-                            guard !transport.isPrinting else {
+                            guard workspaceMode == .photo, !transport.isPrinting else {
                                 livePinchScale = 1.0
                                 return
                             }
@@ -352,27 +411,39 @@ struct MainContentView: View {
                 Text("•")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
-                Text("拖曳移動 · 雙指縮放")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                if crop.scale != 1.0 || crop.offsetX != 0 || crop.offsetY != 0 {
-                    Button {
-                        crop.scale = 1.0
-                        crop.offsetX = 0.0
-                        crop.offsetY = 0.0
-                        liveDragOffset = .zero
-                        livePinchScale = 1.0
-                        scheduleRender(immediate: true)
-                    } label: {
-                        Text("重設裁切")
+                if workspaceMode == .memo {
+                    if memoDidTruncate {
+                        Text("文字超出紙張高度")
                             .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.accentColor.opacity(0.14), in: Capsule())
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(.orange)
+                    } else {
+                        Text("點擊預覽編輯便條")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(transport.isPrinting)
+                } else {
+                    Text("拖曳移動 · 雙指縮放")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    if crop.scale != 1.0 || crop.offsetX != 0 || crop.offsetY != 0 {
+                        Button {
+                            crop.scale = 1.0
+                            crop.offsetX = 0.0
+                            crop.offsetY = 0.0
+                            liveDragOffset = .zero
+                            livePinchScale = 1.0
+                            scheduleRender(immediate: true)
+                        } label: {
+                            Text("重設裁切")
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                                .foregroundStyle(.tint)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(transport.isPrinting)
+                    }
                 }
             }
         }
@@ -395,6 +466,16 @@ struct MainContentView: View {
 
     private var controlsPanel: some View {
         VStack(spacing: 10) {
+            if workspaceMode == .memo {
+                Picker("便條樣式", selection: $memo.style) {
+                    ForEach(MemoNoteStyle.allCases) { style in
+                        Text(style.displayName).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .disabled(transport.isPrinting)
+            }
+
             HStack(spacing: 8) {
                 Text("深淺")
                     .font(.caption.weight(.semibold))
@@ -413,50 +494,105 @@ struct MainContentView: View {
             .padding(.vertical, 8)
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-            HStack(spacing: 6) {
-                compactToolbarButton(
-                    title: "旋轉 90°",
-                    systemImage: "rotate.right",
-                    isActive: false
-                ) {
-                    crop.quarterTurns = (crop.quarterTurns + 1) % 4
-                    scheduleRender(immediate: true)
-                }
+            if workspaceMode == .memo {
+                HStack(spacing: 6) {
+                    compactToolbarButton(
+                        title: "編輯文字",
+                        systemImage: "square.and.pencil",
+                        isActive: false
+                    ) {
+                        showMemoEditor = true
+                    }
 
-                compactToolbarButton(
-                    title: "去摩爾紋",
-                    systemImage: "sparkles",
-                    isActive: settings.paperConfig.antiMoireEnabled
-                ) {
-                    settings.paperConfig.antiMoireEnabled.toggle()
-                }
+                    compactToolbarButton(
+                        title: "字:\(memo.fontSize.displayName)",
+                        systemImage: "textformat.size",
+                        isActive: false
+                    ) {
+                        cycleMemoFontSize()
+                    }
 
-                let isGray16 = settings.paperConfig.renderMode == .grayscale16
-                compactToolbarButton(
-                    title: isGray16 ? "16灰階" : "抖色",
-                    systemImage: isGray16 ? "circle.lefthalf.filled" : "checkerboard.rectangle",
-                    isActive: isGray16
-                ) {
-                    settings.paperConfig.renderMode = isGray16 ? .ditheredMono : .grayscale16
-                }
+                    compactToolbarButton(
+                        title: "貼上",
+                        systemImage: "doc.on.clipboard",
+                        isActive: false
+                    ) {
+                        if let str = UIPasteboard.general.string, !str.isEmpty {
+                            memo.body = str
+                        }
+                    }
 
-                compactToolbarButton(
-                    title: "反白",
-                    systemImage: "circle.righthalf.filled",
-                    isActive: invertColors
-                ) {
-                    invertColors.toggle()
-                }
+                    let isGray16 = settings.paperConfig.renderMode == .grayscale16
+                    compactToolbarButton(
+                        title: isGray16 ? "16灰階" : "抖色",
+                        systemImage: isGray16 ? "circle.lefthalf.filled" : "checkerboard.rectangle",
+                        isActive: isGray16
+                    ) {
+                        settings.paperConfig.renderMode = isGray16 ? .ditheredMono : .grayscale16
+                    }
 
-                compactToolbarButton(
-                    title: "換照片",
-                    systemImage: "photo.on.rectangle",
-                    isActive: false
-                ) {
-                    showPhotoPicker = true
+                    compactToolbarButton(
+                        title: "反白",
+                        systemImage: "circle.righthalf.filled",
+                        isActive: invertColors
+                    ) {
+                        invertColors.toggle()
+                    }
                 }
+                .disabled(transport.isPrinting)
+            } else {
+                HStack(spacing: 6) {
+                    compactToolbarButton(
+                        title: "旋轉 90°",
+                        systemImage: "rotate.right",
+                        isActive: false
+                    ) {
+                        crop.quarterTurns = (crop.quarterTurns + 1) % 4
+                        scheduleRender(immediate: true)
+                    }
+
+                    compactToolbarButton(
+                        title: "去摩爾紋",
+                        systemImage: "sparkles",
+                        isActive: settings.paperConfig.antiMoireEnabled
+                    ) {
+                        settings.paperConfig.antiMoireEnabled.toggle()
+                    }
+
+                    let isGray16 = settings.paperConfig.renderMode == .grayscale16
+                    compactToolbarButton(
+                        title: isGray16 ? "16灰階" : "抖色",
+                        systemImage: isGray16 ? "circle.lefthalf.filled" : "checkerboard.rectangle",
+                        isActive: isGray16
+                    ) {
+                        settings.paperConfig.renderMode = isGray16 ? .ditheredMono : .grayscale16
+                    }
+
+                    compactToolbarButton(
+                        title: "反白",
+                        systemImage: "circle.righthalf.filled",
+                        isActive: invertColors
+                    ) {
+                        invertColors.toggle()
+                    }
+
+                    compactToolbarButton(
+                        title: "換照片",
+                        systemImage: "photo.on.rectangle",
+                        isActive: false
+                    ) {
+                        showPhotoPicker = true
+                    }
+                }
+                .disabled(transport.isPrinting)
             }
-            .disabled(transport.isPrinting)
+        }
+    }
+
+    private func cycleMemoFontSize() {
+        let all = MemoFontSize.allCases
+        if let idx = all.firstIndex(of: memo.fontSize) {
+            memo.fontSize = all[(idx + 1) % all.count]
         }
     }
 
@@ -668,6 +804,16 @@ struct MainContentView: View {
                     .controlSize(.large)
 
                     Button {
+                        workspaceMode = .memo
+                    } label: {
+                        Label("切換到便條紙模式", systemImage: "note.text")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+
+                    Button {
                         showPrinterPicker = true
                     } label: {
                         Label("印表機與測試圖", systemImage: "printer.dotmatrix")
@@ -688,22 +834,36 @@ struct MainContentView: View {
 
     private func scheduleRender(immediate: Bool) {
         renderTask?.cancel()
-        guard let cgImage = sourceCGImage else { return }
 
+        let mode = workspaceMode
         let paperConfig = settings.paperConfig
-        let currentCrop = crop
-        let adjustments = ImageAdjustmentOptions(
-            toneOffset: toneLevel.toneOffset,
-            antiMoireEnabled: paperConfig.antiMoireEnabled,
-            invertColors: invertColors
-        )
+        let currentCrop = mode == .photo ? crop : CropTransform()
+        let currentMemo = memo
+        let photoImage = sourceCGImage
+        let antiMoire = mode == .photo ? paperConfig.antiMoireEnabled : false
 
+        if mode == .photo && photoImage == nil {
+            processedOutput = nil
+            isRendering = false
+            return
+        }
+
+        let memoHash = hashMemo(currentMemo)
+        let imageIdentity = photoImage.map { ObjectIdentifier($0) }
         let stageKey = StageCacheKey(
-            imageIdentity: ObjectIdentifier(cgImage),
+            mode: mode,
+            imageIdentity: imageIdentity,
+            memoHash: memoHash,
             widthPx: paperConfig.widthPx,
             heightPx: paperConfig.heightPx,
             crop: currentCrop,
-            antiMoireEnabled: paperConfig.antiMoireEnabled
+            antiMoireEnabled: antiMoire
+        )
+
+        let adjustments = ImageAdjustmentOptions(
+            toneOffset: toneLevel.toneOffset,
+            antiMoireEnabled: antiMoire,
+            invertColors: invertColors
         )
 
         if cachedStageKey == stageKey, let existingStage = cachedStage {
@@ -726,22 +886,33 @@ struct MainContentView: View {
             return
         }
 
-        isRendering = true
+        isRendering = mode == .photo
         renderTask = Task {
             if !immediate {
                 try? await Task.sleep(nanoseconds: 55_000_000)
                 if Task.isCancelled { return }
             }
 
-            let result: (PreparedLuminanceStage?, ProcessedPrintOutput?) = await withCheckedContinuation { continuation in
+            let result: (PreparedLuminanceStage?, ProcessedPrintOutput?, Bool) = await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    guard let newStage = PhotoPrintProcessor.prepareLuminanceStage(
-                        cgImage: cgImage,
-                        paperConfig: paperConfig,
-                        crop: currentCrop,
-                        antiMoireEnabled: paperConfig.antiMoireEnabled
-                    ) else {
-                        continuation.resume(returning: (nil, nil))
+                    var renderedMemoTruncated = false
+                    let baseImage: CGImage?
+                    if mode == .memo {
+                        let memoRes = MemoNoteRenderer.render(content: currentMemo, paperConfig: paperConfig)
+                        renderedMemoTruncated = memoRes?.didTruncate ?? false
+                        baseImage = memoRes?.cgImage
+                    } else {
+                        baseImage = photoImage
+                    }
+
+                    guard let cgImg = baseImage,
+                          let newStage = PhotoPrintProcessor.prepareLuminanceStage(
+                            cgImage: cgImg,
+                            paperConfig: paperConfig,
+                            crop: currentCrop,
+                            antiMoireEnabled: antiMoire
+                          ) else {
+                        continuation.resume(returning: (nil, nil, renderedMemoTruncated))
                         return
                     }
                     let rendered = PhotoPrintProcessor.applyToneAndFinalize(
@@ -749,7 +920,7 @@ struct MainContentView: View {
                         paperConfig: paperConfig,
                         adjustments: adjustments
                     )
-                    continuation.resume(returning: (newStage, rendered))
+                    continuation.resume(returning: (newStage, rendered, renderedMemoTruncated))
                 }
             }
 
@@ -758,9 +929,21 @@ struct MainContentView: View {
                 self.cachedStage = newStage
                 self.cachedStageKey = stageKey
             }
+            self.memoDidTruncate = result.2
             self.processedOutput = result.1
             self.isRendering = false
         }
+    }
+
+    private func hashMemo(_ content: MemoNoteContent) -> Int {
+        var hasher = Hasher()
+        hasher.combine(content.title)
+        hasher.combine(content.body)
+        hasher.combine(content.showTimestamp)
+        hasher.combine(content.style)
+        hasher.combine(content.fontSize)
+        hasher.combine(content.alignment)
+        return hasher.finalize()
     }
 
     private func handlePrintButtonTap() {

@@ -13,6 +13,8 @@
 		A10000040000000000000001 /* NiimbotProtocolCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000001 /* NiimbotProtocolCodec.swift */; };
 		A10000050000000000000001 /* B1ProBluetoothTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000050000000000000001 /* B1ProBluetoothTransport.swift */; };
 		A10000060000000000000001 /* PhotoPrintProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000060000000000000001 /* PhotoPrintProcessor.swift */; };
+		A10000140000000000000001 /* MemoNoteRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000140000000000000001 /* MemoNoteRenderer.swift */; };
+		A10000150000000000000001 /* MemoEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000150000000000000001 /* MemoEditorSheet.swift */; };
 		A10000070000000000000001 /* PhotoPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000070000000000000001 /* PhotoPickerView.swift */; };
 		A10000080000000000000001 /* PrinterPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000080000000000000001 /* PrinterPickerSheet.swift */; };
 		A10000090000000000000001 /* PaperSettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000090000000000000001 /* PaperSettingsSheet.swift */; };
@@ -43,6 +45,8 @@
 		B10000040000000000000001 /* NiimbotProtocolCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NiimbotProtocolCodec.swift; sourceTree = "<group>"; };
 		B10000050000000000000001 /* B1ProBluetoothTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = B1ProBluetoothTransport.swift; sourceTree = "<group>"; };
 		B10000060000000000000001 /* PhotoPrintProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPrintProcessor.swift; sourceTree = "<group>"; };
+		B10000140000000000000001 /* MemoNoteRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoNoteRenderer.swift; sourceTree = "<group>"; };
+		B10000150000000000000001 /* MemoEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoEditorSheet.swift; sourceTree = "<group>"; };
 		B10000070000000000000001 /* PhotoPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPickerView.swift; sourceTree = "<group>"; };
 		B10000080000000000000001 /* PrinterPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrinterPickerSheet.swift; sourceTree = "<group>"; };
 		B10000090000000000000001 /* PaperSettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperSettingsSheet.swift; sourceTree = "<group>"; };
@@ -146,6 +150,7 @@
 			isa = PBXGroup;
 			children = (
 				B10000060000000000000001 /* PhotoPrintProcessor.swift */,
+				B10000140000000000000001 /* MemoNoteRenderer.swift */,
 			);
 			path = Imaging;
 			sourceTree = "<group>";
@@ -156,6 +161,7 @@
 				B10000070000000000000001 /* PhotoPickerView.swift */,
 				B10000080000000000000001 /* PrinterPickerSheet.swift */,
 				B10000090000000000000001 /* PaperSettingsSheet.swift */,
+				B10000150000000000000001 /* MemoEditorSheet.swift */,
 				B100000A0000000000000001 /* MainContentView.swift */,
 			);
 			path = Views;
@@ -299,6 +305,8 @@
 				A10000070000000000000001 /* PhotoPickerView.swift in Sources */,
 				A10000080000000000000001 /* PrinterPickerSheet.swift in Sources */,
 				A10000090000000000000001 /* PaperSettingsSheet.swift in Sources */,
+				A10000140000000000000001 /* MemoNoteRenderer.swift in Sources */,
+				A10000150000000000000001 /* MemoEditorSheet.swift in Sources */,
 				A100000A0000000000000001 /* MainContentView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -446,7 +454,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -456,7 +464,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.bluetoothgrayscalelabelprinter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -470,7 +478,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -480,7 +488,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.bluetoothgrayscalelabelprinter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -494,7 +502,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -504,7 +512,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.bluetoothgrayscalelabelprinter.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -519,7 +527,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -529,7 +537,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.bluetoothgrayscalelabelprinter.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;

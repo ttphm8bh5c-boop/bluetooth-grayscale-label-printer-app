@@ -31,7 +31,7 @@ xcrun --sdk macosx swiftc \
   "${ROOT_DIR}/B1ProPhotoPrinter/Protocol/NiimbotProtocolCodec.swift" \
   "${ROOT_DIR}/B1ProPhotoPrinter/Bluetooth/B1ProBluetoothTransport.swift" \
   "${ROOT_DIR}/B1ProPhotoPrinter/Imaging/PhotoPrintProcessor.swift" \
-  "${ROOT_DIR}/MacApp/MemoNoteRenderer.swift" \
+  "${ROOT_DIR}/B1ProPhotoPrinter/Imaging/MemoNoteRenderer.swift" \
   "${ROOT_DIR}/MacApp/MacSheets.swift" \
   "${ROOT_DIR}/MacApp/MacMainView.swift" \
   "${ROOT_DIR}/MacApp/MacAppMain.swift"
