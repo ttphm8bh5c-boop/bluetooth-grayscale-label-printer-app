@@ -1211,10 +1211,13 @@ public enum PhotoPrintProcessor {
     ) -> (levels: [UInt8], previewBytes: [UInt8]) {
         var levels = [UInt8](repeating: 0, count: width * height)
         var previewBytes = [UInt8](repeating: 255, count: width * height)
+        // Vertical-only 4-row micro-dither preserves horizontal uniform gray runs for 0x8D RLE compression
+        // while keeping smooth vertical tone transitions free of banding.
+        let verticalBias: [Float] = [-0.20, 0.15, -0.05, 0.20]
 
         for y in 0..<height {
             let rowStart = y * width
-            let bayerRow = bayer4x4[y & 3]
+            let offset = verticalBias[y & 3]
             for x in 0..<width {
                 let idx = rowStart + x
                 let oldVal = min(max(luminance[idx], 0.0), 1.0)
@@ -1225,7 +1228,6 @@ public enum PhotoPrintProcessor {
                 } else if oldVal <= 0.004 {
                     levelInt = 15
                 } else {
-                    let offset = (bayerRow[x & 3] / 16.0 - 0.5) * 0.45
                     let scaled = (1.0 - oldVal) * 15.0 + offset
                     levelInt = min(max(Int(scaled.rounded()), 0), 15)
                 }

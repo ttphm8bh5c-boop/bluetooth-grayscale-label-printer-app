@@ -37,7 +37,7 @@ enum MacAppActionNotification {
 }
 
 struct MacMainView: View {
-    static let appVersion = "1.2.3"
+    static let appVersion = "1.2.4"
 
     @ObservedObject var settings: AppSettingsStore
     @ObservedObject var transport: B1ProBluetoothTransport

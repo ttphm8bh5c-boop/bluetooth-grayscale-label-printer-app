@@ -149,7 +149,7 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
     /// Pacing interval between unacked control BLE writes (validated for iOS CoreBluetooth + B1 Pro).
     private let writePaceNanoseconds: UInt64 = 10_000_000 // 10 ms
     /// Tighter pacing used when streaming full-MTU packed raster row chunks ahead of thermal printhead feed.
-    private let rowStreamPaceNanoseconds: UInt64 = 1_200_000 // 1.2 ms (+ CoreBluetooth canSendWriteWithoutResponse backpressure)
+    private let rowStreamPaceNanoseconds: UInt64 = 4_500_000 // 4.5 ms (safe hardware margin above 4 ms ceiling on B1 Pro / B21 Pro)
 
     public init(settings: AppSettingsStore) {
         self.settings = settings
