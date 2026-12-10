@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>藍牙灰階標籤機應用 · Bluetooth Grayscale Label Printer App</title>
+  <meta
+    name="description"
+    content="純離線 iOS 300 dpi 16 灰階熱感相片／標籤列印 App，支援 NIIMBOT B1 Pro 與 B21 Pro，內建 2D FFT 去摩爾紋與 RFID 黑標紙對位。100% offline iOS Core Bluetooth photo printing app."
+  />
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="apple-touch-icon" href="icon.png" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f7fa;
+      --bg-elevated: #ffffff;
+      --bg-subtle: #edf1f7;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --border: rgba(15, 23, 42, 0.1);
+      --accent: #007aff;
+      --accent-hover: #0062cc;
+      --accent-soft: rgba(0, 122, 255, 0.11);
+      --success: #16a34a;
+      --success-soft: rgba(22, 163, 74, 0.12);
+      --warning: #b45309;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.08);
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --max-w: 1040px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b111b;
+        --bg-elevated: #121b2a;
+        --bg-subtle: #182336;
+        --text: #f1f5f9;
+        --text-secondary: #cbd5e1;
+        --text-muted: #94a3b8;
+        --border: rgba(241, 245, 249, 0.12);
+        --accent: #3b9eff;
+        --accent-hover: #60b0ff;
+        --accent-soft: rgba(59, 158, 255, 0.16);
+        --success: #4ade80;
+        --success-soft: rgba(74, 222, 128, 0.14);
+        --warning: #fbbf24;
+        --warning-soft: rgba(251, 191, 36, 0.14);
+        --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+        --shadow-md: 0 16px 36px rgba(0, 0, 0, 0.42);
+        --code-bg: #060a12;
+        --code-text: #e2e8f0;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Sticky Header */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: saturate(180%) blur(18px);
+      -webkit-backdrop-filter: saturate(180%) blur(18px);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      min-height: 64px;
+      padding: 10px 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand:hover {
+      text-decoration: none;
+    }
+
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      box-shadow: var(--shadow-sm);
+      flex-shrink: 0;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .lang-switch {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .lang-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .lang-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .nav-btn:hover {
+      border-color: var(--accent);
+      text-decoration: none;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 56px 0 42px;
+    }
+
+    .hero-card {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 32px;
+      align-items: center;
+      padding: 36px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-md);
+    }
+
+    .hero-icon-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hero-icon {
+      width: 128px;
+      height: 128px;
+      border-radius: 29px;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.16);
+      display: block;
+    }
+
+    .version-chip {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .badge.green {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: transparent;
+    }
+
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(26px, 4vw, 38px);
+      line-height: 1.22;
+      letter-spacing: -0.02em;
+    }
+
+    .hero-lead {
+      margin: 0 0 24px;
+      font-size: 16.5px;
+      color: var(--text-secondary);
+      max-width: 66ch;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn-primary,
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      transition: transform 0.12s ease, background 0.16s ease;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      text-decoration: none;
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--bg-subtle);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent);
+      text-decoration: none;
+      transform: translateY(-1px);
+    }
+
+    /* Sections */
+    section {
+      padding: 28px 0;
+    }
+
+    .section-head {
+      margin-bottom: 18px;
+    }
+
+    .section-head h2 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      letter-spacing: -0.015em;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 15px;
+    }
+
+    /* Workflow */
+    .workflow-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .step-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+
+    .step-card h3 {
+      margin: 0 0 6px;
+      font-size: 16.5px;
+    }
+
+    .step-card p {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 14.5px;
+    }
+
+    /* Features Grid */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+
+    .feature-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 24px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .feature-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 20px;
+      margin-bottom: 12px;
+    }
+
+    .feature-card h3 {
+      margin: 0 0 8px;
+      font-size: 17.5px;
+    }
+
+    .feature-card p {
+      margin: 0;
+      font-size: 14.8px;
+      color: var(--text-secondary);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9em;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+    }
+
+    /* Table */
+    .table-wrap {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow-x: auto;
+      box-shadow: var(--shadow-sm);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 560px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      font-size: 14.8px;
+    }
+
+    th {
+      background: var(--bg-subtle);
+      font-weight: 700;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .pill-ok {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: var(--success-soft);
+      color: var(--success);
+    }
+
+    .pill-note {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .callout {
+      margin-top: 14px;
+      padding: 14px 18px;
+      border-radius: var(--radius-sm);
+      background: var(--warning-soft);
+      color: var(--text);
+      font-size: 14.2px;
+      border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+    }
+
+    /* Build Card */
+    .build-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 26px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .build-steps {
+      margin: 0 0 20px;
+      padding-left: 20px;
+      color: var(--text-secondary);
+      font-size: 15px;
+    }
+
+    .build-steps li + li {
+      margin-top: 8px;
+    }
+
+    pre {
+      margin: 0;
+      padding: 16px 18px;
+      border-radius: var(--radius-sm);
+      background: var(--code-bg);
+      color: var(--code-text);
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    pre code {
+      background: transparent;
+      padding: 0;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    /* Disclaimer & Footer */
+    .disclaimer-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 24px;
+      font-size: 14.2px;
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .disclaimer-box ul {
+      margin: 10px 0 0;
+      padding-left: 20px;
+    }
+
+    .disclaimer-box li + li {
+      margin-top: 6px;
+    }
+
+    footer {
+      margin-top: 24px;
+      padding: 26px 0 46px;
+      border-top: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 13.8px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    /* Language visibility */
+    [data-lang="en"] {
+      display: none;
+    }
+
+    html[data-active-lang="en"] [data-lang="zh"] {
+      display: none;
+    }
+
+    html[data-active-lang="en"] [data-lang="en"] {
+      display: revert;
+    }
+
+    @media (max-width: 780px) {
+      .hero-card {
+        grid-template-columns: 1fr;
+        text-align: center;
+        padding: 26px 20px;
+      }
+
+      .badges,
+      .cta-row {
+        justify-content: center;
+      }
+
+      .workflow-grid,
+      .features-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <img src="icon.png" alt="App Icon" />
+        <span data-lang="zh">藍牙灰階標籤機應用</span>
+        <span data-lang="en">Bluetooth Grayscale Label Printer App</span>
+      </a>
+
+      <div class="header-actions">
+        <div class="lang-switch" role="group" aria-label="Language switch">
+          <button type="button" class="lang-btn active" id="btn-zh" onclick="setLanguage('zh')">繁體中文</button>
+          <button type="button" class="lang-btn" id="btn-en" onclick="setLanguage('en')">English</button>
+        </div>
+        <a
+          class="nav-btn"
+          href="https://github.com/ttphm8bh5c-boop/bluetooth-grayscale-label-printer-app"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-card">
+        <div class="hero-icon-wrap">
+          <img class="hero-icon" src="icon.png" alt="藍牙灰階標籤機應用 App Icon" />
+          <span class="version-chip">v1.1 · MIT</span>
+        </div>
+
+        <div>
+          <div class="badges">
+            <span class="badge green" data-lang="zh">100% 離線 · 零網路連線</span>
+            <span class="badge green" data-lang="en">100% Offline · Zero Network</span>
+            <span class="badge">iOS 16+ · SwiftUI</span>
+            <span class="badge">300 dpi · 576 px</span>
+            <span class="badge" data-lang="zh">原生 16 階灰階（0x8D）</span>
+            <span class="badge" data-lang="en">Native 16-Grayscale (0x8D)</span>
+          </div>
+
+          <h1 data-lang="zh">藍牙灰階標籤機應用</h1>
+          <h1 data-lang="en">Bluetooth Grayscale Label Printer App</h1>
+
+          <p class="hero-lead" data-lang="zh">
+            專為支援 <strong>300 dpi 與 16 階灰階（Protocol V4）</strong> 的熱感相片／標籤印表機打造的純離線 iOS App。
+            透過 Core Bluetooth 直接連線列印，無需帳號、不傳送任何影像至雲端，並內建 2D FFT 自動消除翻拍螢幕摩爾紋與 RFID 黑標紙精準對位。
+          </p>
+          <p class="hero-lead" data-lang="en">
+            A 100% offline SwiftUI iOS app for thermal photo and label printers supporting
+            <strong>300 dpi &amp; native 16-level grayscale (Protocol V4)</strong>.
+            Print directly over Core Bluetooth with no account login, zero cloud dependency, automatic 2D FFT anti-moiré filtering for photographed displays, and RFID black-mark alignment.
+          </p>
+
+          <div class="cta-row">
+            <a
+              class="btn-primary"
+              href="https://github.com/ttphm8bh5c-boop/bluetooth-grayscale-label-printer-app"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span data-lang="zh">前往 GitHub 原始碼</span>
+              <span data-lang="en">View Source on GitHub</span>
+            </a>
+            <a class="btn-secondary" href="#build">
+              <span data-lang="zh">自行編譯安裝教學</span>
+              <span data-lang="en">Xcode Build Guide</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Workflow -->
+    <section>
+      <div class="section-head">
+        <h2 data-lang="zh">三步驟本機直印流程</h2>
+        <h2 data-lang="en">3-Step Local Printing Workflow</h2>
+        <p data-lang="zh">打開 App 即進入單選相簿挑選，調整裁切與深淺後一鍵送印。</p>
+        <p data-lang="en">Launch straight into single-photo selection, frame your crop, and print directly over BLE.</p>
+      </div>
+
+      <div class="workflow-grid">
+        <div class="step-card">
+          <div class="step-num">1</div>
+          <h3 data-lang="zh">系統相簿單選一張</h3>
+          <h3 data-lang="en">Pick a Single Photo</h3>
+          <p data-lang="zh">採用 <code>PHPickerViewController</code>，僅讀取你選取的單張照片於記憶體內處理，無須完整相簿權限。</p>
+          <p data-lang="en">Uses <code>PHPickerViewController</code> in-memory without requesting full Photo Library access.</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">2</div>
+          <h3 data-lang="zh">去摩爾紋、縮放裁切與深淺</h3>
+          <h3 data-lang="en">De-Moiré, Crop &amp; Tone</h3>
+          <p data-lang="zh">支援雙指縮放、拖曳構圖、90° 旋轉、2D FFT 去掃描線條紋與即時預覽 16 灰階／黑白抖色效果。</p>
+          <p data-lang="en">Pinch-to-zoom, drag-to-crop, 90° rotate, 2D FFT scanline suppression, and live WYSIWYG grayscale preview.</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">3</div>
+          <h3 data-lang="zh">Core Bluetooth 直連出紙</h3>
+          <h3 data-lang="en">Direct BLE Print &amp; Verify</h3>
+          <p data-lang="zh">連線時自動檢查 300 dpi 機型並讀取 RFID 紙捲類型，精準停在黑標撕紙線，並等待印表機完成狀態回報。</p>
+          <p data-lang="en">Verifies 300 dpi hardware ID, auto-applies RFID sensor type, aligns black-mark tear line, and waits for completion ack.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Features -->
+    <section id="features">
+      <div class="section-head">
+        <h2 data-lang="zh">核心技術特色</h2>
+        <h2 data-lang="en">Core Engineering Highlights</h2>
+        <p data-lang="zh">從數位影像處理到底層 BLE 分封傳輸，完全以原生 Swift 與 Accelerate 實作。</p>
+        <p data-lang="en">Built purely with native Swift, Core Bluetooth, Core Image, and Apple Accelerate.</p>
+      </div>
+
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-icon">✦</div>
+          <h3 data-lang="zh">2D FFT 自動消除螢幕摩爾紋</h3>
+          <h3 data-lang="en">Automatic 2D FFT Anti-Moiré</h3>
+          <p data-lang="zh">
+            採用 Apple Accelerate <code>vDSP_fft2d_zip</code> 進行方位角基底頻域陷波濾波，自動偵測並濾除翻拍 CRT／LCD 螢幕時的週期性掃描線與格紋，同時保留邊框刻度與小字清晰度。
+          </p>
+          <p data-lang="en">
+            Uses Apple Accelerate <code>vDSP_fft2d_zip</code> azimuthal-baseline frequency notch filtering to automatically remove periodic CRT/LCD scanlines and moiré patterns while keeping fine labels and ticks sharp.
+          </p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon">◐</div>
+          <h3 data-lang="zh">原生 16 階灰階（0x8D）與抖色切換</h3>
+          <h3 data-lang="en">Native 16-Grayscale (0x8D) &amp; Dithering</h3>
+          <p data-lang="zh">
+            支援 Pro 機型 300 dpi 原生 16 階灰階封包（<code>0x8D</code> RLE 壓縮），呈現細膩層次；亦可一鍵切換蛇行 Floyd-Steinberg 黑白抖色（<code>0x84</code>／<code>0x85</code>）印製高對比文件或條碼。
+          </p>
+          <p data-lang="en">
+            Encodes native 300 dpi 16-level grayscale rows (<code>0x8D</code> RLE) for smooth tonal gradients, or switches with one tap to serpentine Floyd-Steinberg 1-bit dithering (<code>0x84</code>/<code>0x85</code>).
+          </p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon">▤</div>
+          <h3 data-lang="zh">RFID 紙張感應＆黑標相片紙對位</h3>
+          <h3 data-lang="en">RFID Sensor Detection &amp; Black-Mark Alignment</h3>
+          <p data-lang="zh">
+            連線後自動透過 <code>0x1A</code>／<code>0x1B</code> 讀取紙捲 RFID 感應類型，自動切換間隙紙、黑標／相片定位紙、連續紙或穿孔紙；針對 <code>T54*80-100</code> 相片紙提供頂端對位補白，張張準確停在撕紙線。
+          </p>
+          <p data-lang="en">
+            Reads roll RFID metadata (<code>0x1A</code> → <code>0x1B</code>) to auto-configure gap, black-mark photo, continuous, or perforated sensor modes, plus centered top registration padding for <code>T54*80-100</code> photo rolls.
+          </p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon">⛨</div>
+          <h3 data-lang="zh">零網路權限與本機隱私保證</h3>
+          <h3 data-lang="en">Zero-Network Privacy Architecture</h3>
+          <p data-lang="zh">
+            全專案零 <code>URLSession</code>、零第三方追蹤 SDK、零雲端登入；選取的照片與送印緩衝區皆不寫入磁碟亦不記入手機 Log，<code>UserDefaults</code> 僅保存上次印表機 UUID 與紙張規格設定。
+          </p>
+          <p data-lang="en">
+            Contains zero <code>URLSession</code> calls, zero analytics SDKs, and zero cloud logins. Selected photos and raster buffers stay strictly in memory with no disk persistence or image logging.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hardware Support -->
+    <section id="hardware">
+      <div class="section-head">
+        <h2 data-lang="zh">相容硬體與規格說明</h2>
+        <h2 data-lang="en">Supported Hardware &amp; Specifications</h2>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>
+                <span data-lang="zh">機型</span>
+                <span data-lang="en">Printer Model</span>
+              </th>
+              <th>Model ID</th>
+              <th>
+                <span data-lang="zh">列印寬度 / 解析度</span>
+                <span data-lang="en">Printhead / DPI</span>
+              </th>
+              <th>
+                <span data-lang="zh">狀態</span>
+                <span data-lang="en">Support Status</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>NIIMBOT B1 Pro</strong></td>
+              <td><code>4097</code> (<code>0x1001</code>)</td>
+              <td>576 px · 300 dpi (16-gray)</td>
+              <td>
+                <span class="pill-ok" data-lang="zh">已實機驗證（含 T54×80 相片紙）</span>
+                <span class="pill-ok" data-lang="en">Hardware Verified (incl. T54×80)</span>
+              </td>
+            </tr>
+            <tr>
+              <td><strong>NIIMBOT B21 Pro</strong></td>
+              <td><code>785</code> (<code>0x0311</code>)</td>
+              <td>576 px · 300 dpi (16-gray)</td>
+              <td>
+                <span class="pill-note" data-lang="zh">依 Protocol V4 相容支援</span>
+                <span class="pill-note" data-lang="en">Supported (Protocol V4 Compatible)</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout" data-lang="zh">
+        <strong>機型辨識保護：</strong>一般 203 dpi 版本（如 B1 <code>4096</code>、B21 <code>768</code>）與 Pro 版共用相近藍牙廣播名稱，但點陣寬度與灰階指令不同；App 會在連線交握階段讀取真實 Model ID，若非上述 300 dpi Pro 機型將主動提示並拒絕送印。
+      </div>
+      <div class="callout" data-lang="en">
+        <strong>Hardware Guard:</strong> Standard 203 dpi printers (e.g., B1 <code>4096</code>, B21 <code>768</code>) advertise similar BLE names but use different pixel widths and framing. The app checks the device's Model ID upon handshake and blocks printing on non-Pro models.
+      </div>
+    </section>
+
+    <!-- Build Guide -->
+    <section id="build">
+      <div class="section-head">
+        <h2 data-lang="zh">使用 Xcode 編譯與安裝至 iPhone</h2>
+        <h2 data-lang="en">Build &amp; Install to Your iPhone via Xcode</h2>
+      </div>
+
+      <div class="build-card">
+        <ol class="build-steps" data-lang="zh">
+          <li>複製倉庫並以 Xcode 開啟 <code>B1ProPhotoPrinter.xcodeproj</code>。</li>
+          <li>在 Target <strong>Signing &amp; Capabilities</strong> 選擇你的 Apple Signing Team，並將 Bundle Identifier 改為你自己的唯一識別碼。</li>
+          <li>在 iPhone 開啟 <strong>設定 &gt; 隱私權與安全性 &gt; 開發者模式</strong>，接上 Mac 後按下 <strong>Run (<code>⌘R</code>)</strong>。</li>
+          <li>首次執行若出現開發者憑證提示，請至 iPhone <strong>設定 &gt; 一般 &gt; VPN 與裝置管理</strong> 點選信任。</li>
+        </ol>
+
+        <ol class="build-steps" data-lang="en">
+          <li>Clone the repository and open <code>B1ProPhotoPrinter.xcodeproj</code> in Xcode.</li>
+          <li>Under <strong>Signing &amp; Capabilities</strong>, select your own <strong>Signing Team</strong> and set a unique <strong>Bundle Identifier</strong>.</li>
+          <li>Enable <strong>Settings &gt; Privacy &amp; Security &gt; Developer Mode</strong> on your iPhone, connect it to your Mac, and click <strong>Run (<code>⌘R</code>)</strong>.</li>
+          <li>If prompted on first launch, trust your development certificate under <strong>Settings &gt; General &gt; VPN &amp; Device Management</strong>.</li>
+        </ol>
+
+        <pre><code># Run iOS Simulator XCTests (Protocol packets, 16-gray RLE, 2D FFT anti-moiré)
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+xcodebuild \
+  -project "B1ProPhotoPrinter.xcodeproj" \
+  -scheme "B1ProPhotoPrinter" \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  test</code></pre>
+      </div>
+    </section>
+
+    <!-- Disclaimer -->
+    <section id="disclaimer">
+      <div class="disclaimer-box">
+        <strong data-lang="zh">免責聲明、商標說明與開源致謝</strong>
+        <strong data-lang="en">Disclaimer, Trademark Notice &amp; Open-Source Credits</strong>
+
+        <ul data-lang="zh">
+          <li>本專案為<strong>獨立開源之非官方互通實作（Unofficial / Independent Interoperability Project）</strong>，與精臣（NIIMBOT）官方無任何從屬、授權、贊助或合作關係。</li>
+          <li>頁面中提及之產品名稱與型號（NIIMBOT、B1 Pro、B21 Pro、T54 等）僅用於相容硬體識別之指示性描述（Nominative Fair Use），其商標權均歸原權利人所有。</li>
+          <li>本 App 不繞過原廠硬體加密或 DRM 保護，僅依公開社群協定透過標準藍牙 GATT 介面傳送使用者選取之影像資料。</li>
+          <li>若用於列印翻拍螢幕影像，<strong>本工具僅供影像整理與輔助標籤列印，非醫療器材，不得作為臨床診斷依據</strong>。</li>
+          <li>
+            Protocol V4 封包與 16 灰階（<code>0x8D</code>）實作致謝 MIT 授權專案：
+            <a href="https://github.com/iscarelli/niimbot-web-bluetooth" target="_blank" rel="noopener noreferrer">iscarelli/niimbot-web-bluetooth</a> 與
+            <a href="https://github.com/MultiMote/niimbluelib" target="_blank" rel="noopener noreferrer">MultiMote/niimbluelib</a>。
+          </li>
+        </ul>
+
+        <ul data-lang="en">
+          <li>This project is an <strong>unofficial, independent open-source interoperability implementation</strong> and is not affiliated with, authorized, sponsored, or endorsed by NIIMBOT.</li>
+          <li>All product names and model numbers mentioned (NIIMBOT, B1 Pro, B21 Pro, T54, etc.) are used solely for hardware compatibility identification under <strong>Nominative Fair Use</strong> and remain trademarks of their respective owners.</li>
+          <li>This app does not bypass hardware DRM or cryptographic protections; it communicates over standard Core Bluetooth GATT characteristics based on public community protocol documentation.</li>
+          <li>When used to print photographed displays, <strong>this software is for image organization and auxiliary label printing only — it is NOT a medical device and must NOT be used for clinical diagnosis</strong>.</li>
+          <li>
+            Protocol V4 framing and 16-level grayscale (<code>0x8D</code>) encoding reference and credit the MIT-licensed open-source projects
+            <a href="https://github.com/iscarelli/niimbot-web-bluetooth" target="_blank" rel="noopener noreferrer">iscarelli/niimbot-web-bluetooth</a> and
+            <a href="https://github.com/MultiMote/niimbluelib" target="_blank" rel="noopener noreferrer">MultiMote/niimbluelib</a>.
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>
+      <div class="container footer-inner">
+        <span>
+          <span data-lang="zh">MIT License · 藍牙灰階標籤機應用</span>
+          <span data-lang="en">MIT License · Bluetooth Grayscale Label Printer App</span>
+        </span>
+        <div class="footer-links">
+          <a href="https://github.com/ttphm8bh5c-boop/bluetooth-grayscale-label-printer-app" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+          <a href="https://github.com/ttphm8bh5c-boop/bluetooth-grayscale-label-printer-app/blob/main/README.md" target="_blank" rel="noopener noreferrer">繁體中文 README</a>
+          <a href="https://github.com/ttphm8bh5c-boop/bluetooth-grayscale-label-printer-app/blob/main/README.en.md" target="_blank" rel="noopener noreferrer">English README</a>
+          <a href="https://github.com/ttphm8bh5c-boop/bluetooth-grayscale-label-printer-app/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    function setLanguage(lang, skipStorage) {
+      var normalized = lang === "en" ? "en" : "zh";
+      document.documentElement.setAttribute("data-active-lang", normalized);
+      document.documentElement.setAttribute("lang", normalized === "en" ? "en" : "zh-Hant");
+      document.title = normalized === "en"
+        ? "Bluetooth Grayscale Label Printer App (iOS · 300 dpi)"
+        : "藍牙灰階標籤機應用（iOS · 300 dpi 16 灰階）";
+
+      document.getElementById("btn-zh").classList.toggle("active", normalized === "zh");
+      document.getElementById("btn-en").classList.toggle("active", normalized === "en");
+
+      if (!skipStorage) {
+        try {
+          localStorage.setItem("preferred_lang", normalized);
+        } catch (e) {}
+      }
+    }
+
+    (function initLanguage() {
+      var params = new URLSearchParams(window.location.search);
+      var queryLang = params.get("lang");
+      if (queryLang === "zh" || queryLang === "en") {
+        setLanguage(queryLang, true);
+        return;
+      }
+
+      try {
+        var saved = localStorage.getItem("preferred_lang");
+        if (saved === "zh" || saved === "en") {
+          setLanguage(saved, true);
+          return;
+        }
+      } catch (e) {}
+
+      var browserLang = (navigator.language || "").toLowerCase();
+      setLanguage(browserLang.startsWith("zh") ? "zh" : "en", true);
+    })();
+  </script>
+</body>
+</html>
