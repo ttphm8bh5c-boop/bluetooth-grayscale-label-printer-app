@@ -75,13 +75,23 @@ struct MainContentView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
 
-                Picker("模式", selection: $workspaceMode) {
-                    ForEach(WorkspaceMode.allCases) { mode in
-                        Text(mode.label).tag(mode)
+                HStack(spacing: 8) {
+                    Picker("模式", selection: $workspaceMode) {
+                        ForEach(WorkspaceMode.allCases) { mode in
+                            Text(mode.label).tag(mode)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    .disabled(transport.isPrinting)
+
+                    Text(appVersionBadgeText)
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.accentColor.opacity(0.14), in: Capsule())
+                        .foregroundStyle(Color.accentColor)
+                        .fixedSize()
                 }
-                .pickerStyle(.segmented)
-                .disabled(transport.isPrinting)
                 .padding(.horizontal, 16)
 
                 if workspaceMode == .memo || sourceCGImage != nil {
@@ -189,6 +199,11 @@ struct MainContentView: View {
     }
 
     // MARK: - Top Bar
+
+    private var appVersionBadgeText: String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.4"
+        return "v\(short)"
+    }
 
     private var topStatusBar: some View {
         HStack(spacing: 8) {
