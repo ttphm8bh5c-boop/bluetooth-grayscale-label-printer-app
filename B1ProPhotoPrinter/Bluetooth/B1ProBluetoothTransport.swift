@@ -139,6 +139,7 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
     private var powerOnWaiters: [CheckedContinuation<Void, Error>] = []
     private var connectContinuation: CheckedContinuation<Void, Error>?
     private var readyToWriteContinuation: CheckedContinuation<Void, Error>?
+    private var readyToWriteTimeoutTask: Task<Void, Never>?
     private var packetWaiters: [(id: UUID, expected: Set<UInt8>?, continuation: CheckedContinuation<NiimbotIncomingPacket, Error>)] = []
 
     // Per-print tracking
@@ -149,7 +150,7 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
     /// Pacing interval between unacked control BLE writes (validated for iOS CoreBluetooth + B1 Pro).
     private let writePaceNanoseconds: UInt64 = 10_000_000 // 10 ms
     /// Tighter pacing used when streaming full-MTU packed raster row chunks ahead of thermal printhead feed.
-    private let rowStreamPaceNanoseconds: UInt64 = 4_500_000 // 4.5 ms (safe hardware margin above 4 ms ceiling on B1 Pro / B21 Pro)
+    private let rowStreamPaceNanoseconds: UInt64 = 4_000_000 // 4 ms
 
     public init(settings: AppSettingsStore) {
         self.settings = settings
@@ -617,18 +618,7 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
                 return
             }
 
-            if !peripheral.canSendWriteWithoutResponse {
-                try await withTimeout(seconds: 2.0, label: "BLE 緩衝就緒") {
-                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                        self.readyToWriteContinuation = continuation
-                    }
-                } onTimeout: { [weak self] in
-                    if let cont = self?.readyToWriteContinuation {
-                        self?.readyToWriteContinuation = nil
-                        cont.resume(throwing: B1ProTransportError.timeout("BLE 寫入緩衝逾時"))
-                    }
-                }
-            }
+            try await waitUntilReadyToWrite(peripheral: peripheral)
 
             guard peripheral.state == .connected else {
                 throw B1ProTransportError.disconnected("寫入期間連線中斷")
@@ -654,18 +644,7 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
         let chunks = NiimbotProtocolCodec.chunkForBLE(packet.toBytes(), maxChunkLength: maxLen)
 
         for chunk in chunks {
-            if !peripheral.canSendWriteWithoutResponse {
-                try await withTimeout(seconds: 2.0, label: "BLE 緩衝就緒") {
-                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                        self.readyToWriteContinuation = continuation
-                    }
-                } onTimeout: { [weak self] in
-                    if let cont = self?.readyToWriteContinuation {
-                        self?.readyToWriteContinuation = nil
-                        cont.resume(throwing: B1ProTransportError.timeout("BLE 寫入緩衝逾時"))
-                    }
-                }
-            }
+            try await waitUntilReadyToWrite(peripheral: peripheral)
 
             guard peripheral.state == .connected else {
                 throw B1ProTransportError.disconnected("寫入期間連線中斷")
@@ -673,6 +652,75 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
 
             peripheral.writeValue(chunk, for: characteristic, type: .withoutResponse)
             try await Task.sleep(nanoseconds: writePaceNanoseconds)
+        }
+    }
+
+    private func waitUntilReadyToWrite(peripheral: CBPeripheral, timeoutSeconds: TimeInterval = 8.0) async throws {
+        while !peripheral.canSendWriteWithoutResponse {
+            guard peripheral.state == .connected else {
+                throw B1ProTransportError.disconnected("寫入期間連線中斷")
+            }
+
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                // Re-check synchronously on @MainActor before parking so a ready transition cannot be missed.
+                if peripheral.canSendWriteWithoutResponse {
+                    continuation.resume()
+                    return
+                }
+                guard peripheral.state == .connected else {
+                    continuation.resume(throwing: B1ProTransportError.disconnected("寫入期間連線中斷"))
+                    return
+                }
+
+                self.readyToWriteTimeoutTask?.cancel()
+                self.readyToWriteContinuation = continuation
+                self.readyToWriteTimeoutTask = Task { @MainActor [weak self, weak peripheral] in
+                    let deadline = Date().addingTimeInterval(timeoutSeconds)
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 25_000_000)
+                        guard !Task.isCancelled, let self else { return }
+                        guard self.readyToWriteContinuation != nil else { return }
+
+                        if let peripheral {
+                            if peripheral.state != .connected {
+                                if let cont = self.readyToWriteContinuation {
+                                    self.readyToWriteContinuation = nil
+                                    cont.resume(throwing: B1ProTransportError.disconnected("寫入期間連線中斷"))
+                                }
+                                return
+                            }
+                            if peripheral.canSendWriteWithoutResponse {
+                                if let cont = self.readyToWriteContinuation {
+                                    self.readyToWriteContinuation = nil
+                                    cont.resume()
+                                }
+                                return
+                            }
+                        }
+
+                        if Date() >= deadline {
+                            if let cont = self.readyToWriteContinuation {
+                                self.readyToWriteContinuation = nil
+                                cont.resume(throwing: B1ProTransportError.timeout("BLE 寫入緩衝逾時"))
+                            }
+                            return
+                        }
+                    }
+                }
+            }
+
+            readyToWriteTimeoutTask?.cancel()
+            readyToWriteTimeoutTask = nil
+        }
+    }
+
+    private func handlePeripheralReadyToWrite(_ peripheral: CBPeripheral) {
+        guard activePeripheral?.identifier == peripheral.identifier else { return }
+        readyToWriteTimeoutTask?.cancel()
+        readyToWriteTimeoutTask = nil
+        if let cont = readyToWriteContinuation {
+            readyToWriteContinuation = nil
+            cont.resume()
         }
     }
 
@@ -707,6 +755,8 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
             connectContinuation = nil
             cont.resume(throwing: error)
         }
+        readyToWriteTimeoutTask?.cancel()
+        readyToWriteTimeoutTask = nil
         if let cont = readyToWriteContinuation {
             readyToWriteContinuation = nil
             cont.resume(throwing: error)
@@ -866,11 +916,7 @@ extension B1ProBluetoothTransport: CBPeripheralDelegate {
 
     public nonisolated func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
         Task { @MainActor in
-            guard self.activePeripheral?.identifier == peripheral.identifier else { return }
-            if let cont = self.readyToWriteContinuation {
-                self.readyToWriteContinuation = nil
-                cont.resume()
-            }
+            self.handlePeripheralReadyToWrite(peripheral)
         }
     }
 

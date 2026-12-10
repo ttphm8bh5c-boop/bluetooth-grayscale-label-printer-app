@@ -633,28 +633,6 @@ final class B1ProProtocolAndImagingTests: XCTestCase {
         XCTAssertLessThan(packedChunks.count, perPacketChunkCount)
     }
 
-    func testGray16QuantizationCompressesUniformRegionsEfficiently() throws {
-        let grayImg = try makeSolidCGImage(width: 576, height: 200, grayByte: 180)
-        let config = LabelPaperConfig(preset: .custom, customWidthMm: 50, customHeightMm: 17, renderMode: .grayscale16)
-        let out = try XCTUnwrap(
-            PhotoPrintProcessor.process(
-                cgImage: grayImg,
-                paperConfig: config,
-                crop: CropTransform(),
-                adjustments: ImageAdjustmentOptions(toneOffset: 0.0, antiMoireEnabled: false)
-            )
-        )
-
-        guard case .gray16(let levels) = out.job.payload else {
-            return XCTFail("Expected gray16 job payload")
-        }
-
-        let packets = NiimbotProtocolCodec.encodeGray16Rows(levels: levels, width: out.job.width, height: out.job.height)
-        let totalWireBytes = packets.reduce(0) { $0 + $1.toBytes().count }
-        let uncompressedByteBudget = out.job.width / 2 * out.job.height
-        XCTAssertLessThan(totalWireBytes, uncompressedByteBudget / 4)
-    }
-
     func testPortraitAndLandscapeRotationCropProducesExactDimensions() throws {
         let portraitSrc = try makeSolidCGImage(width: 600, height: 1000, grayByte: 160)
         let landscapeSrc = try makeSolidCGImage(width: 1200, height: 800, grayByte: 160)

@@ -201,7 +201,7 @@ struct MainContentView: View {
     // MARK: - Top Bar
 
     private var appVersionBadgeText: String {
-        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.4"
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.2"
         return "v\(short)"
     }
 
