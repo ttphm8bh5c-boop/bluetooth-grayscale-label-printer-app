@@ -146,6 +146,7 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
     private var maxRowSeenDuringPage: UInt16?
     private var printErrorDuringJob: NiimbotPrintErrorCode?
     private var autoReconnectAttempted = false
+    private var connectionAttemptID: UInt64 = 0
 
     /// Pacing interval between unacked control BLE writes (validated for iOS CoreBluetooth + B1 Pro).
     private let writePaceNanoseconds: UInt64 = 10_000_000 // 10 ms
@@ -197,10 +198,19 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
         guard let savedID = settings.savedPrinterUUID else { return }
         guard !connectionState.isConnected else { return }
 
+        connectionAttemptID &+= 1
+        let attemptID = connectionAttemptID
         do {
             try await ensureBluetoothPoweredOn(timeoutSeconds: 3.0)
-            try await connectToPeripheral(uuid: savedID, displayName: settings.savedPrinterName ?? "NIIMBOT B1 / B21 Pro")
+            guard attemptID == connectionAttemptID else { return }
+            try await connectToPeripheral(
+                uuid: savedID,
+                displayName: settings.savedPrinterName ?? "NIIMBOT B1 / B21 Pro",
+                gattTimeoutSeconds: 3.5,
+                attemptID: attemptID
+            )
         } catch {
+            guard attemptID == connectionAttemptID else { return }
             // Silent fallback to disconnected/status message; user can tap Connect anytime.
             if case .connecting = connectionState {
                 connectionState = .disconnected
@@ -210,10 +220,18 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
 
     public func connect(to device: DiscoveredPrinter) async {
         stopScanning()
+        connectionAttemptID &+= 1
+        let attemptID = connectionAttemptID
         do {
             try await ensureBluetoothPoweredOn(timeoutSeconds: 3.0)
-            try await connectToPeripheral(uuid: device.id, displayName: device.displayName)
+            guard attemptID == connectionAttemptID else { return }
+            try await connectToPeripheral(
+                uuid: device.id,
+                displayName: device.displayName,
+                attemptID: attemptID
+            )
         } catch {
+            guard attemptID == connectionAttemptID else { return }
             connectionState = .failed(error.localizedDescription)
         }
     }
@@ -221,25 +239,35 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
     public func connectToSavedPrinter() async {
         guard let savedID = settings.savedPrinterUUID else { return }
         stopScanning()
+        connectionAttemptID &+= 1
+        let attemptID = connectionAttemptID
         do {
             try await ensureBluetoothPoweredOn(timeoutSeconds: 3.0)
-            try await connectToPeripheral(uuid: savedID, displayName: settings.savedPrinterName ?? "NIIMBOT B1 / B21 Pro")
+            guard attemptID == connectionAttemptID else { return }
+            try await connectToPeripheral(
+                uuid: savedID,
+                displayName: settings.savedPrinterName ?? "NIIMBOT B1 / B21 Pro",
+                attemptID: attemptID
+            )
         } catch {
+            guard attemptID == connectionAttemptID else { return }
             connectionState = .failed(error.localizedDescription)
         }
     }
 
     public func disconnect() {
+        connectionAttemptID &+= 1
         stopScanning()
-        cancelAllWaiters(with: B1ProTransportError.disconnected("使用者已中斷連線"))
-        if let peripheral = activePeripheral {
-            centralManager.cancelPeripheralConnection(peripheral)
-        }
+        let previous = activePeripheral
         activePeripheral = nil
         activeCharacteristic = nil
         lastHeartbeat = nil
         lastRfidInfo = nil
         parser.reset()
+        cancelAllWaiters(with: B1ProTransportError.disconnected("使用者已中斷連線"))
+        if let peripheral = previous {
+            centralManager.cancelPeripheralConnection(peripheral)
+        }
         connectionState = .disconnected
     }
 
@@ -471,12 +499,36 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
 
         try await withTimeout(seconds: timeoutSeconds, label: "藍牙初始化") {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if self.bluetoothState == .poweredOn {
+                    continuation.resume()
+                    return
+                }
                 self.powerOnWaiters.append(continuation)
+            }
+        } onTimeout: { [weak self] in
+            guard let self else { return }
+            let waiters = self.powerOnWaiters
+            self.powerOnWaiters.removeAll()
+            for waiter in waiters {
+                waiter.resume(throwing: B1ProTransportError.timeout("藍牙初始化"))
             }
         }
     }
 
-    private func connectToPeripheral(uuid: UUID, displayName: String) async throws {
+    private func connectToPeripheral(
+        uuid: UUID,
+        displayName: String,
+        gattTimeoutSeconds: TimeInterval = 6.0,
+        attemptID: UInt64? = nil
+    ) async throws {
+        let resolvedAttemptID: UInt64
+        if let attemptID {
+            resolvedAttemptID = attemptID
+        } else {
+            connectionAttemptID &+= 1
+            resolvedAttemptID = connectionAttemptID
+        }
+
         if activePeripheral?.identifier == uuid,
            activePeripheral?.state == .connected,
            activeCharacteristic != nil,
@@ -484,17 +536,19 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
             return
         }
 
-        // Clean previous connection state without wiping discoveredDevices
-        cancelAllWaiters(with: B1ProTransportError.disconnected("重新連線"))
-        if let existing = activePeripheral, existing.identifier != uuid {
-            centralManager.cancelPeripheralConnection(existing)
-        }
+        // Cancel any prior peripheral/waiters cleanly before starting this attempt
+        let previous = activePeripheral
         activePeripheral = nil
         activeCharacteristic = nil
         lastHeartbeat = nil
         lastRfidInfo = nil
         parser.reset()
+        cancelAllWaiters(with: B1ProTransportError.disconnected("切換連線目標"))
+        if let previous, previous.identifier != uuid {
+            centralManager.cancelPeripheralConnection(previous)
+        }
 
+        guard resolvedAttemptID == connectionAttemptID else { return }
         connectionState = .connecting(displayName)
 
         let peripheral: CBPeripheral
@@ -509,15 +563,29 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
             throw B1ProTransportError.peripheralNotFound
         }
 
+        guard resolvedAttemptID == connectionAttemptID else { return }
+
         activePeripheral = peripheral
         peripheral.delegate = self
 
-        try await withTimeout(seconds: 8.0, label: "GATT 連線") {
+        try await withTimeout(seconds: gattTimeoutSeconds, label: "GATT 連線") {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 self.connectContinuation = continuation
                 self.centralManager.connect(peripheral, options: nil)
             }
+        } onTimeout: { [weak self, weak peripheral] in
+            guard let self else { return }
+            if let cont = self.connectContinuation {
+                self.connectContinuation = nil
+                cont.resume(throwing: B1ProTransportError.timeout("GATT 連線"))
+            }
+            if let peripheral, self.activePeripheral?.identifier == peripheral.identifier {
+                self.activePeripheral = nil
+                self.centralManager.cancelPeripheralConnection(peripheral)
+            }
         }
+
+        guard resolvedAttemptID == connectionAttemptID else { return }
 
         guard activeCharacteristic != nil else {
             throw B1ProTransportError.serviceOrCharacteristicMissing
@@ -527,13 +595,19 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
         try await sendPacket(.standard(NiimbotProtocolCodec.connectPacket()))
         try await Task.sleep(nanoseconds: 200_000_000)
 
-        // Identify protocol version (`0xA5` -> `0xB5`) & strict B1 Pro model ID (`0x40[08]` -> `0x48`)
+        guard resolvedAttemptID == connectionAttemptID else { return }
+
+        // Identify protocol version (`0xA5` -> `0xB5`) & strict Pro model ID (`0x40[08]` -> `0x48`)
         var protocolVersion: Int?
         if let statusPkt = try? await sendAndWait(NiimbotProtocolCodec.printerStatusDataPacket(), timeoutSeconds: 1.2) {
             protocolVersion = NiimbotProtocolCodec.decodeProtocolVersion(fromB5Data: statusPkt.data)
         }
 
+        guard resolvedAttemptID == connectionAttemptID else { return }
+
         let modelPkt = try await sendAndWait(NiimbotProtocolCodec.printerModelIdPacket(), timeoutSeconds: 1.5)
+        guard resolvedAttemptID == connectionAttemptID else { return }
+
         let decodedModelId = NiimbotProtocolCodec.decodeModelId(from48Data: modelPkt.data)
 
         guard let modelId = decodedModelId,

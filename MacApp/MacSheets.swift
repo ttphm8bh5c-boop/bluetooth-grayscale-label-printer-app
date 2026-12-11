@@ -216,6 +216,11 @@ struct MacPrinterPickerSheet: View {
                     Text("正在連線 \(name) 並驗證 300 dpi Pro 機型…")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("取消") {
+                        transport.disconnect()
+                    }
+                    .buttonStyle(.bordered)
                 }
 
             case .failed(let message):
@@ -308,7 +313,7 @@ struct MacPrinterPickerSheet: View {
                         .disabled(isConnectingOrConnectedTo(savedID) || transport.isPrinting)
 
                         Button("忘記裝置", role: .destructive) {
-                            if transport.connectionState.connectedPrinter?.peripheralID == savedID {
+                            if transport.connectionState.connectedPrinter?.peripheralID == savedID || isConnecting {
                                 transport.disconnect()
                             }
                             settings.forgetSavedPrinter()
@@ -384,7 +389,7 @@ struct MacPrinterPickerSheet: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .disabled(transport.isPrinting || isConnecting)
+                    .disabled(transport.isPrinting)
                 }
             }
         } header: {
