@@ -416,8 +416,10 @@ public enum NiimbotProtocolCodec {
         }
 
         if command == NiimbotResponseCommand.heartbeatAdvanced2.rawValue, data.count >= 9 {
+            let rawCharge = Int(data[2])
+            let chargePct = rawCharge <= 4 ? rawCharge * 25 : min(rawCharge, 100)
             return B1ProHeartbeat(
-                chargePercent: min(max(Int(data[2]), 0), 100),
+                chargePercent: min(max(chargePct, 0), 100),
                 thermalRaw: data[3],
                 lidClosed: data[4] == 0,
                 paperInserted: data[5] == 0,

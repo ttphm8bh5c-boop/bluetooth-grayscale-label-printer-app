@@ -731,14 +731,24 @@ final class B1ProProtocolAndImagingTests: XCTestCase {
         XCTAssertTrue(B1ProSpecs.matchesSupportedAdvertisedName("b21_pro-abcd"))
         XCTAssertFalse(B1ProSpecs.matchesSupportedAdvertisedName("D110-9999"))
 
-        let b21Adv2 = NiimbotProtocolCodec.decodeB1ProHeartbeat(
+        let b21Adv2Percent = NiimbotProtocolCodec.decodeB1ProHeartbeat(
             command: NiimbotResponseCommand.heartbeatAdvanced2.rawValue,
-            data: [0x1F, 0x50, 75, 0x48, 0x00, 0x00, 0x01, 0x00, 0x00],
+            data: [0x1F, 0x50, 80, 0x48, 0x00, 0x00, 0x01, 0x00, 0x00],
             modelId: 785
         )
-        XCTAssertEqual(b21Adv2?.chargePercent, 75)
-        XCTAssertEqual(b21Adv2?.lidClosed, true)
-        XCTAssertEqual(b21Adv2?.paperInserted, true)
+        XCTAssertEqual(b21Adv2Percent?.chargePercent, 80)
+        XCTAssertEqual(b21Adv2Percent?.lidClosed, true)
+        XCTAssertEqual(b21Adv2Percent?.paperInserted, true)
+
+        // Verify B21 Pro / B1 Pro 0...4 bar encoding in 0xD9 (Advanced2)
+        for (modelId, bars, expectedPct) in [(UInt16(785), UInt8(4), 100), (UInt16(785), UInt8(3), 75), (UInt16(4097), UInt8(4), 100)] {
+            let hb = NiimbotProtocolCodec.decodeB1ProHeartbeat(
+                command: NiimbotResponseCommand.heartbeatAdvanced2.rawValue,
+                data: [0x1F, 0x50, bars, 0x48, 0x00, 0x00, 0x01, 0x00, 0x00],
+                modelId: modelId
+            )
+            XCTAssertEqual(hb?.chargePercent, expectedPct)
+        }
 
         let b21Adv1 = NiimbotProtocolCodec.decodeB1ProHeartbeat(
             command: NiimbotResponseCommand.heartbeatAdvanced1.rawValue,
