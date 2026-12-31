@@ -41,6 +41,21 @@ public struct ConnectedB1Pro: Equatable, Sendable {
     public let name: String
     public let modelId: UInt16
     public let protocolVersion: Int?
+    public let bleMaxWriteLength: Int?
+
+    public init(
+        peripheralID: UUID,
+        name: String,
+        modelId: UInt16,
+        protocolVersion: Int?,
+        bleMaxWriteLength: Int? = nil
+    ) {
+        self.peripheralID = peripheralID
+        self.name = name
+        self.modelId = modelId
+        self.protocolVersion = protocolVersion
+        self.bleMaxWriteLength = bleMaxWriteLength
+    }
 
     public var supportedModel: SupportedProModel? {
         SupportedProModel.from(modelId: modelId)
@@ -394,11 +409,7 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
                 timeoutSeconds: 2.0
             )
 
-            if connectedInfo.modelId == B1ProSpecs.b21ProModelId {
-                try await Task.sleep(nanoseconds: 120_000_000)
-            }
-
-            // 6. Encode & stream image rows (model-specific flow control to prevent SRAM wraparound on B21 Pro)
+            // 6. Encode & stream image rows (model-specific BLE timing)
             committedToPrinter = true
             let rowPackets: [WirePacket]
             switch job.payload {
@@ -417,7 +428,7 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
             }
 
             if connectedInfo.modelId == B1ProSpecs.b21ProModelId {
-                try await streamRowPacketsForB21Pro(rowPackets, isGrayscale16: job.isGrayscale16) { completedPackets, totalPackets in
+                try await streamRowPacketsForB21Pro(rowPackets) { completedPackets, totalPackets in
                     let frac = 0.10 + 0.60 * Double(completedPackets) / Double(max(1, totalPackets))
                     let pct = Int((frac * 100).rounded())
                     onProgress("傳送影像資料 \(pct)%…", frac)
@@ -628,13 +639,15 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
         }
 
         let resolvedName = peripheral.name ?? displayName
+        let bleMTU = max(20, peripheral.maximumWriteValueLength(for: .withoutResponse))
         settings.rememberPrinter(uuid: peripheral.identifier, name: resolvedName)
         connectionState = .connected(
             ConnectedB1Pro(
                 peripheralID: peripheral.identifier,
                 name: resolvedName,
                 modelId: modelId,
-                protocolVersion: protocolVersion
+                protocolVersion: protocolVersion,
+                bleMaxWriteLength: bleMTU
             )
         )
 
@@ -718,9 +731,12 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
         }
     }
 
+    /// Matches upstream MultiMote/niimbluelib (`bluetooth_impl.ts` + `D110MV4PrintTask`):
+    /// sleep `packetIntervalMs` (10 ms) once before each complete packet, then write all BLE
+    /// sub-chunks of that frame back-to-back with zero mid-frame gap so B21 Pro's UART frame
+    /// timeout does not drop multi-chunk `0x8D` detailed image rows.
     private func streamRowPacketsForB21Pro(
         _ packets: [WirePacket],
-        isGrayscale16: Bool,
         onProgress: (Int, Int) -> Void
     ) async throws {
         guard let peripheral = activePeripheral,
@@ -733,36 +749,17 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
         guard totalPackets > 0 else { return }
 
         let maxLen = max(20, peripheral.maximumWriteValueLength(for: .withoutResponse))
-        let packetPaceNs: UInt64 = isGrayscale16 ? 14_000_000 : 6_000_000
-        let maxLeadRows = 140
+        let packetIntervalNs: UInt64 = 10_000_000
 
         for (index, packet) in packets.enumerated() {
             if printErrorDuringJob != nil {
                 return
             }
 
-            // Closed-loop backpressure against unsolicited 0xD3 row progress so B21 Pro's SRAM ring buffer never wraps.
-            if let packetRow = rowIndex(from: packet),
-               let printedRow = maxRowSeenDuringPage,
-               packetRow - Int(printedRow) > maxLeadRows {
-                let waitDeadline = Date().addingTimeInterval(1.5)
-                while Date() < waitDeadline {
-                    if printErrorDuringJob != nil {
-                        return
-                    }
-                    guard peripheral.state == .connected else {
-                        throw B1ProTransportError.disconnected("寫入期間連線中斷")
-                    }
-                    if let latestPrintedRow = maxRowSeenDuringPage,
-                       packetRow - Int(latestPrintedRow) <= maxLeadRows {
-                        break
-                    }
-                    try await Task.sleep(nanoseconds: 20_000_000)
-                }
-            }
+            try await Task.sleep(nanoseconds: packetIntervalNs)
 
             let chunks = NiimbotProtocolCodec.chunkForBLE(packet.toBytes(), maxChunkLength: maxLen)
-            for (chunkIndex, chunk) in chunks.enumerated() {
+            for chunk in chunks {
                 try await waitUntilReadyToWrite(peripheral: peripheral)
 
                 guard peripheral.state == .connected else {
@@ -770,34 +767,11 @@ public final class B1ProBluetoothTransport: NSObject, ObservableObject {
                 }
 
                 peripheral.writeValue(chunk, for: characteristic, type: .withoutResponse)
-                if chunkIndex < chunks.count - 1 {
-                    try await Task.sleep(nanoseconds: 2_000_000)
-                }
             }
-
-            try await Task.sleep(nanoseconds: packetPaceNs)
 
             if index % 8 == 0 || index == totalPackets - 1 {
                 onProgress(index + 1, totalPackets)
             }
-        }
-    }
-
-    private func rowIndex(from packet: WirePacket) -> Int? {
-        switch packet {
-        case .extended16(let pkt):
-            guard pkt.command == NiimbotRequestCommand.printBitmapRowGray.rawValue,
-                  pkt.data.count >= 3 else {
-                return nil
-            }
-            return (Int(pkt.data[1]) << 8) | Int(pkt.data[2])
-        case .standard(let pkt):
-            guard (pkt.command == NiimbotRequestCommand.printEmptyRow.rawValue ||
-                   pkt.command == NiimbotRequestCommand.printBitmapRow.rawValue),
-                  pkt.data.count >= 2 else {
-                return nil
-            }
-            return (Int(pkt.data[0]) << 8) | Int(pkt.data[1])
         }
     }
 

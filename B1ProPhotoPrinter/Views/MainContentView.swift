@@ -43,6 +43,8 @@ struct MainContentView: View {
     @State private var crop = CropTransform()
     @State private var toneLevel: ToneLevel = .standard
     @State private var invertColors: Bool = false
+    @State private var photoCaption: String = ""
+    @FocusState private var isCaptionFieldFocused: Bool
 
     @State private var cachedStage: PreparedLuminanceStage?
     @State private var cachedStageKey: StageCacheKey?
@@ -152,6 +154,11 @@ struct MainContentView: View {
                     scheduleRender(immediate: true)
                 }
             }
+            .onChange(of: photoCaption) { _ in
+                if workspaceMode == .photo && sourceCGImage != nil {
+                    scheduleRender(immediate: true)
+                }
+            }
             .sheet(isPresented: $showPhotoPicker) {
                 PhotoPickerView(
                     onBeginLoading: {
@@ -167,6 +174,8 @@ struct MainContentView: View {
                         crop = defaultCrop(for: cgImage, paperConfig: settings.paperConfig)
                         toneLevel = .standard
                         invertColors = false
+                        photoCaption = ""
+                        isCaptionFieldFocused = false
                         cachedStage = nil
                         cachedStageKey = nil
                         liveDragOffset = .zero
@@ -201,7 +210,7 @@ struct MainContentView: View {
     // MARK: - Top Bar
 
     private var appVersionBadgeText: String {
-        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.6"
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.0"
         return "v\(short)"
     }
 
@@ -377,6 +386,9 @@ struct MainContentView: View {
                 .frame(width: cardSize.width, height: cardSize.height)
                 .contentShape(Rectangle())
                 .onTapGesture {
+                    if isCaptionFieldFocused {
+                        isCaptionFieldFocused = false
+                    }
                     if workspaceMode == .memo && !transport.isPrinting {
                         showMemoEditor = true
                     }
@@ -489,6 +501,47 @@ struct MainContentView: View {
                 }
                 .pickerStyle(.segmented)
                 .disabled(transport.isPrinting)
+            } else {
+                HStack(spacing: 8) {
+                    Image(systemName: "character.textbox")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+
+                    TextField("右上角姓名／註解（選填）", text: $photoCaption)
+                        .font(.subheadline)
+                        .submitLabel(.done)
+                        .focused($isCaptionFieldFocused)
+                        .onSubmit {
+                            isCaptionFieldFocused = false
+                        }
+                        .disabled(transport.isPrinting)
+
+                    if let style = processedOutput?.captionStyle {
+                        Text(style.displayLabelZh)
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Color.accentColor.opacity(0.14), in: Capsule())
+                            .foregroundStyle(Color.accentColor)
+                            .fixedSize()
+                    }
+
+                    if !photoCaption.isEmpty {
+                        Button {
+                            photoCaption = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(transport.isPrinting)
+                        .accessibilityLabel("清空註解")
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
             HStack(spacing: 8) {
@@ -875,10 +928,12 @@ struct MainContentView: View {
             antiMoireEnabled: antiMoire
         )
 
+        let currentCaption = mode == .photo ? photoCaption : ""
         let adjustments = ImageAdjustmentOptions(
             toneOffset: toneLevel.toneOffset,
             antiMoireEnabled: antiMoire,
-            invertColors: invertColors
+            invertColors: invertColors,
+            captionText: currentCaption
         )
 
         if cachedStageKey == stageKey, let existingStage = cachedStage {
@@ -962,6 +1017,7 @@ struct MainContentView: View {
     }
 
     private func handlePrintButtonTap() {
+        isCaptionFieldFocused = false
         guard !transport.isPrinting else { return }
 
         if !transport.connectionState.isConnected && settings.savedPrinterUUID == nil {

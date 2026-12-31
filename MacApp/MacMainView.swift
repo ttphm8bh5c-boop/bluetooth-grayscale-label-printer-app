@@ -37,7 +37,7 @@ enum MacAppActionNotification {
 }
 
 struct MacMainView: View {
-    static let appVersion = "1.2.6"
+    static let appVersion = "1.3.0"
 
     @ObservedObject var settings: AppSettingsStore
     @ObservedObject var transport: B1ProBluetoothTransport
@@ -57,6 +57,7 @@ struct MacMainView: View {
     @State private var crop = CropTransform()
     @State private var toneLevel: ToneLevel = .standard
     @State private var invertColors: Bool = false
+    @State private var photoCaption: String = ""
 
     @State private var cachedStage: PreparedLuminanceStage?
     @State private var cachedStageKey: StageCacheKey?
@@ -129,6 +130,11 @@ struct MacMainView: View {
         }
         .onChange(of: invertColors) { _ in
             scheduleRender(immediate: true)
+        }
+        .onChange(of: photoCaption) { _ in
+            if workspaceMode == .photo && sourceCGImage != nil {
+                scheduleRender(immediate: true)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: MacAppActionNotification.switchToMemo)) { _ in
             workspaceMode = .memo
@@ -678,6 +684,37 @@ struct MacMainView: View {
                 }
                 .padding(10)
                 .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Label("右上角姓名／註解", systemImage: "character.textbox")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if let style = processedOutput?.captionStyle {
+                            Text(style.displayLabelZh)
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                                .foregroundStyle(Color.accentColor)
+                        }
+                        if !photoCaption.isEmpty {
+                            Button("清空") {
+                                photoCaption = ""
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                            .disabled(transport.isPrinting)
+                        }
+                    }
+
+                    TextField("輸入姓名或備註（自動高對比）", text: $photoCaption)
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(transport.isPrinting)
+                }
+                .padding(10)
+                .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
             } else {
                 Text("尚未載入照片，請點擊上方按鈕或直接將圖片拖曳進視窗。")
                     .font(.caption)
@@ -899,10 +936,12 @@ struct MacMainView: View {
             antiMoireEnabled: antiMoire
         )
 
+        let currentCaption = mode == .photo ? photoCaption : ""
         let adjustments = ImageAdjustmentOptions(
             toneOffset: toneLevel.toneOffset,
             antiMoireEnabled: antiMoire,
-            invertColors: invertColors
+            invertColors: invertColors,
+            captionText: currentCaption
         )
 
         if cachedStageKey == stageKey, let existingStage = cachedStage {
@@ -1108,6 +1147,7 @@ struct MacMainView: View {
         crop = defaultCrop(for: cgImage, paperConfig: settings.paperConfig)
         toneLevel = .standard
         invertColors = false
+        photoCaption = ""
         cachedStage = nil
         cachedStageKey = nil
         scheduleRender(immediate: true)

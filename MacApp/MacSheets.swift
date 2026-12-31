@@ -109,15 +109,14 @@ struct MacPrinterPickerSheet: View {
                     }
 
                     let modelDisplay = printer.supportedModel?.displayName ?? "NIIMBOT Pro"
-                    if let proto = printer.protocolVersion {
-                        Text("已驗證 \(modelDisplay)（300 dpi · 協定 v\(proto)）")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("已驗證 \(modelDisplay)（300 dpi）")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    let detailParts = [
+                        "300 dpi",
+                        printer.protocolVersion.map { "協定 v\($0)" },
+                        printer.bleMaxWriteLength.map { "MTU \($0) B" },
+                    ].compactMap { $0 }.joined(separator: " · ")
+                    Text("已驗證 \(modelDisplay)（\(detailParts)）")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
 
                     if let hb = transport.lastHeartbeat {
                         HStack(spacing: 12) {

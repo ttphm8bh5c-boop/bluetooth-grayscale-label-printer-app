@@ -760,6 +760,160 @@ final class B1ProProtocolAndImagingTests: XCTestCase {
         XCTAssertEqual(b21Adv1?.paperInserted, true)
     }
 
+    func testAdaptiveTopRightCaptionContrastAndPlacement() throws {
+        let config = LabelPaperConfig(preset: .t50x80, renderMode: .grayscale16, antiMoireEnabled: false)
+        let darkImage = try makeSolidCGImage(width: 576, height: 945, grayByte: 15)
+        let whiteImage = try makeSolidCGImage(width: 576, height: 945, grayByte: 245)
+        let grayImage = try makeSolidCGImage(width: 576, height: 945, grayByte: 128)
+
+        // 1. Empty / whitespace caption leaves output bit-identical
+        let baseOut = try XCTUnwrap(
+            PhotoPrintProcessor.process(
+                cgImage: grayImage,
+                paperConfig: config,
+                crop: CropTransform(),
+                adjustments: ImageAdjustmentOptions()
+            )
+        )
+        let emptyCaptionOut = try XCTUnwrap(
+            PhotoPrintProcessor.process(
+                cgImage: grayImage,
+                paperConfig: config,
+                crop: CropTransform(),
+                adjustments: ImageAdjustmentOptions(captionText: "   \n  ")
+            )
+        )
+        XCTAssertNil(emptyCaptionOut.captionStyle)
+        guard case .gray16(let baseLevels) = baseOut.job.payload,
+              case .gray16(let emptyLevels) = emptyCaptionOut.job.payload else {
+            return XCTFail("Expected gray16 payloads for empty caption comparison")
+        }
+        XCTAssertEqual(baseLevels, emptyLevels)
+
+        // 2. Dark background -> pure white text in top-right, bottom-left stays dark
+        let darkOut = try XCTUnwrap(
+            PhotoPrintProcessor.process(
+                cgImage: darkImage,
+                paperConfig: config,
+                crop: CropTransform(),
+                adjustments: ImageAdjustmentOptions(antiMoireEnabled: false, captionText: "王小明")
+            )
+        )
+        XCTAssertEqual(darkOut.captionStyle, .whiteText)
+        guard case .gray16(let darkLevels) = darkOut.job.payload else {
+            return XCTFail("Expected gray16 payload for dark caption test")
+        }
+        var darkTopRightPureWhite = 0
+        for y in 0..<(darkOut.heightPx / 4) {
+            for x in (darkOut.widthPx / 2)..<darkOut.widthPx {
+                if darkLevels[y * darkOut.widthPx + x] == 0 {
+                    darkTopRightPureWhite += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(darkTopRightPureWhite, 80, "Dark background caption must render pure white glyphs in top-right")
+        for y in (darkOut.heightPx * 3 / 4)..<darkOut.heightPx {
+            for x in 0..<(darkOut.widthPx / 3) {
+                XCTAssertGreaterThanOrEqual(darkLevels[y * darkOut.widthPx + x], 12, "Bottom-left must remain dark")
+            }
+        }
+
+        // 3. White background -> pure black text in top-right, bottom-left stays white
+        let whiteOut = try XCTUnwrap(
+            PhotoPrintProcessor.process(
+                cgImage: whiteImage,
+                paperConfig: config,
+                crop: CropTransform(),
+                adjustments: ImageAdjustmentOptions(antiMoireEnabled: false, captionText: "王小明")
+            )
+        )
+        XCTAssertEqual(whiteOut.captionStyle, .blackText)
+        guard case .gray16(let whiteLevels) = whiteOut.job.payload else {
+            return XCTFail("Expected gray16 payload for white caption test")
+        }
+        var whiteTopRightPureBlack = 0
+        for y in 0..<(whiteOut.heightPx / 4) {
+            for x in (whiteOut.widthPx / 2)..<whiteOut.widthPx {
+                if whiteLevels[y * whiteOut.widthPx + x] == 15 {
+                    whiteTopRightPureBlack += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(whiteTopRightPureBlack, 80, "White background caption must render pure black glyphs in top-right")
+        for y in (whiteOut.heightPx * 3 / 4)..<whiteOut.heightPx {
+            for x in 0..<(whiteOut.widthPx / 3) {
+                XCTAssertLessThanOrEqual(whiteLevels[y * whiteOut.widthPx + x], 1, "Bottom-left must remain near-white (grayByte 245)")
+            }
+        }
+
+        // 4. Mid-gray background -> white fill + bold black outline in top-right
+        let grayOut = try XCTUnwrap(
+            PhotoPrintProcessor.process(
+                cgImage: grayImage,
+                paperConfig: config,
+                crop: CropTransform(),
+                adjustments: ImageAdjustmentOptions(antiMoireEnabled: false, captionText: "王小明")
+            )
+        )
+        XCTAssertEqual(grayOut.captionStyle, .whiteTextBlackOutline)
+        guard case .gray16(let grayLevels) = grayOut.job.payload else {
+            return XCTFail("Expected gray16 payload for gray caption test")
+        }
+        var grayTopRightPureWhite = 0
+        var grayTopRightPureBlack = 0
+        for y in 0..<(grayOut.heightPx / 4) {
+            for x in (grayOut.widthPx / 2)..<grayOut.widthPx {
+                let lv = grayLevels[y * grayOut.widthPx + x]
+                if lv == 0 { grayTopRightPureWhite += 1 }
+                if lv == 15 { grayTopRightPureBlack += 1 }
+            }
+        }
+        XCTAssertGreaterThan(grayTopRightPureWhite, 60, "Gray background caption must contain pure white glyph fill")
+        XCTAssertGreaterThan(grayTopRightPureBlack, 60, "Gray background caption must contain pure black outline")
+
+        // 5. Mixed half-black/half-white background -> whiteTextBlackOutline
+        XCTAssertEqual(
+            PhotoPrintProcessor.classifyCaptionStyle(samples: [0.05, 0.05, 0.95, 0.95]),
+            .whiteTextBlackOutline
+        )
+
+        // 6. 1-bit monochrome mode + caption on white background places black dots in top-right
+        let monoConfig = LabelPaperConfig(preset: .t50x80, renderMode: .ditheredMono, antiMoireEnabled: false)
+        let monoOut = try XCTUnwrap(
+            PhotoPrintProcessor.process(
+                cgImage: whiteImage,
+                paperConfig: monoConfig,
+                crop: CropTransform(),
+                adjustments: ImageAdjustmentOptions(antiMoireEnabled: false, captionText: "王小明")
+            )
+        )
+        XCTAssertEqual(monoOut.captionStyle, .blackText)
+        guard case .mono1Bit(let monoBits) = monoOut.job.payload else {
+            return XCTFail("Expected mono1Bit payload for mono caption test")
+        }
+        let stride = monoOut.widthPx / 8
+        var monoTopRightDots = 0
+        for y in 0..<(monoOut.heightPx / 4) {
+            for b in (stride / 2)..<stride {
+                monoTopRightDots += monoBits[y * stride + b].nonzeroBitCount
+            }
+        }
+        XCTAssertGreaterThan(monoTopRightDots, 80, "Mono mode caption must render contrasting black dots in top-right")
+
+        // 7. Long caption auto-shrinks cleanly without crashing or overflowing bounds
+        let longOut = try XCTUnwrap(
+            PhotoPrintProcessor.process(
+                cgImage: grayImage,
+                paperConfig: config,
+                crop: CropTransform(),
+                adjustments: ImageAdjustmentOptions(antiMoireEnabled: false, captionText: "這是一段非常長的姓名與註解測試文字1234567890")
+            )
+        )
+        XCTAssertEqual(longOut.captionStyle, .whiteTextBlackOutline)
+        XCTAssertEqual(longOut.widthPx, config.widthPx)
+        XCTAssertEqual(longOut.heightPx, config.heightPx)
+    }
+
     // MARK: - Helpers
 
     private func levelVariance(_ levels: [UInt8]) -> Double {

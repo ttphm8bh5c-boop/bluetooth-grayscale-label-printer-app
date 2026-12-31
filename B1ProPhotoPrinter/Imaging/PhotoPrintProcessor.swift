@@ -53,16 +53,38 @@ public enum ToneLevel: Int, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Image tone, anti-moiré, and polarity options for 300 dpi thermal printing.
+/// Adaptive high-contrast rendering style chosen from the luminance behind the caption box.
+public enum PhotoCaptionStyle: Equatable, Sendable {
+    case whiteText
+    case blackText
+    case whiteTextBlackOutline
+
+    public var displayLabelZh: String {
+        switch self {
+        case .whiteText: return "黑底白字"
+        case .blackText: return "白底黑字"
+        case .whiteTextBlackOutline: return "灰底白字黑邊"
+        }
+    }
+}
+
+/// Image tone, anti-moiré, polarity, and caption options for 300 dpi thermal printing.
 public struct ImageAdjustmentOptions: Equatable, Sendable {
     public var toneOffset: Double = 0.0     // -1.0 (較淺) ... +1.0 (較深)
     public var antiMoireEnabled: Bool = true
     public var invertColors: Bool = false
+    public var captionText: String = ""
 
-    public init(toneOffset: Double = 0.0, antiMoireEnabled: Bool = true, invertColors: Bool = false) {
+    public init(
+        toneOffset: Double = 0.0,
+        antiMoireEnabled: Bool = true,
+        invertColors: Bool = false,
+        captionText: String = ""
+    ) {
         self.toneOffset = toneOffset
         self.antiMoireEnabled = antiMoireEnabled
         self.invertColors = invertColors
+        self.captionText = captionText
     }
 }
 
@@ -81,6 +103,7 @@ public struct ProcessedPrintOutput {
     public let previewCGImage: CGImage
     public let job: PrintRasterJob
     public let meanLuminance: Double        // 0.0 (black) ... 1.0 (white) of adjusted grayscale
+    public let captionStyle: PhotoCaptionStyle?
 }
 
 /// Pure in-memory 300 dpi imaging pipeline for NIIMBOT B1 Pro (zero network or disk I/O).
@@ -182,12 +205,20 @@ public enum PhotoPrintProcessor {
             invertColors: adjustments.invertColors
         )
 
+        let captionStyle = drawTopRightCaptionIfNeeded(
+            text: adjustments.captionText,
+            into: &buffer,
+            width: stage.width,
+            height: stage.height
+        )
+
         return finalizeOutput(
             luminance: buffer,
             width: stage.width,
             height: stage.height,
             renderMode: paperConfig.renderMode,
-            topRegistrationShift: paperConfig.effectiveTopOffsetPx
+            topRegistrationShift: paperConfig.effectiveTopOffsetPx,
+            captionStyle: captionStyle
         )
     }
 
@@ -1045,6 +1076,186 @@ public enum PhotoPrintProcessor {
         }
     }
 
+    // MARK: - Adaptive Top-Right Caption Overlay
+
+    /// Classifies local background luminance samples `[0.0, 1.0]` into the highest-contrast text style.
+    public static func classifyCaptionStyle(samples: [Float]) -> PhotoCaptionStyle {
+        guard !samples.isEmpty else { return .whiteTextBlackOutline }
+
+        let binCount = 64
+        var hist = [Int](repeating: 0, count: binCount)
+        var sum: Double = 0.0
+        for raw in samples {
+            let v = min(max(raw, 0.0), 1.0)
+            sum += Double(v)
+            let bin = min(binCount - 1, max(0, Int((v * Float(binCount - 1)).rounded())))
+            hist[bin] += 1
+        }
+
+        let count = samples.count
+        let meanLum = sum / Double(count)
+        let p10Target = max(1, Int((Double(count) * 0.10).rounded(.up)))
+        let p90Target = max(1, Int((Double(count) * 0.90).rounded(.up)))
+
+        var cumulative = 0
+        var p10Lum: Double = 0.0
+        var p90Lum: Double = 1.0
+        var foundP10 = false
+        var foundP90 = false
+
+        for bin in 0..<binCount {
+            cumulative += hist[bin]
+            let binLum = Double(bin) / Double(binCount - 1)
+            if !foundP10 && cumulative >= p10Target {
+                p10Lum = binLum
+                foundP10 = true
+            }
+            if !foundP90 && cumulative >= p90Target {
+                p90Lum = binLum
+                foundP90 = true
+                break
+            }
+        }
+
+        if meanLum <= 0.28 && p90Lum <= 0.42 {
+            return .whiteText
+        }
+        if meanLum >= 0.75 && p10Lum >= 0.58 {
+            return .blackText
+        }
+        return .whiteTextBlackOutline
+    }
+
+    private static func drawTopRightCaptionIfNeeded(
+        text: String,
+        into buffer: inout [Float],
+        width: Int,
+        height: Int
+    ) -> PhotoCaptionStyle? {
+        let normalized = text
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty, width > 0, height > 0, buffer.count == width * height else {
+            return nil
+        }
+
+        let baseFontSize = min(max(Double(width) * 0.068, 22.0), 44.0)
+        let minFontSize = 18.0
+        let marginRight = max(18.0, floor(Double(width) * 0.038))
+        let marginTop = max(18.0, floor(Double(height) * 0.028))
+        let maxTextWidth = max(40.0, Double(width) * 0.72)
+
+        func makeLine(size: Double) -> (CTLine, Double, CGFloat, CGFloat) {
+            let font = CTFontCreateWithName("PingFangTC-Semibold" as CFString, size, nil)
+            let attrs: [CFString: Any] = [
+                kCTFontAttributeName: font,
+                kCTForegroundColorFromContextAttributeName: kCFBooleanTrue as Any,
+            ]
+            let attrStr = CFAttributedStringCreate(nil, normalized as CFString, attrs as CFDictionary)!
+            let line = CTLineCreateWithAttributedString(attrStr)
+            var ascent: CGFloat = 0
+            var descent: CGFloat = 0
+            var leading: CGFloat = 0
+            let lineWidth = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+            return (line, lineWidth, ascent, descent)
+        }
+
+        var fontSize = baseFontSize
+        var (line, lineWidth, ascent, descent) = makeLine(size: fontSize)
+        if lineWidth > maxTextWidth && lineWidth > 0 {
+            fontSize = max(minFontSize, fontSize * (maxTextWidth / lineWidth) * 0.96)
+            (line, lineWidth, ascent, descent) = makeLine(size: fontSize)
+        }
+
+        let strokeWidth = max(6.0, (fontSize * 0.22).rounded())
+        let outlinePad = ceil(strokeWidth * 0.5) + 4.0
+        let effMarginRight = max(marginRight, outlinePad + 6.0)
+        let effMarginTop = max(marginTop, outlinePad + 6.0)
+
+        let drawX = max(outlinePad, Double(width) - effMarginRight - lineWidth)
+        let topY = effMarginTop
+        let bottomY = effMarginTop + Double(ascent + descent)
+        let baselineY = Double(height) - effMarginTop - Double(ascent)
+
+        // Sample local background luminance directly behind the padded text rect (top-down coordinates).
+        let x0 = max(0, Int(floor(drawX - outlinePad)))
+        let x1 = min(width, Int(ceil(drawX + lineWidth + outlinePad)))
+        let y0 = max(0, Int(floor(topY - outlinePad)))
+        let y1 = min(height, Int(ceil(bottomY + outlinePad)))
+
+        var samples: [Float] = []
+        if x1 > x0 && y1 > y0 {
+            samples.reserveCapacity((x1 - x0) * (y1 - y0))
+            for y in y0..<y1 {
+                let row = y * width
+                for x in x0..<x1 {
+                    samples.append(buffer[row + x])
+                }
+            }
+        }
+        let style = classifyCaptionStyle(samples: samples)
+
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        let drew = rgba.withUnsafeMutableBytes { ptr -> Bool in
+            guard let base = ptr.baseAddress,
+                  let ctx = CGContext(
+                      data: base,
+                      width: width,
+                      height: height,
+                      bitsPerComponent: 8,
+                      bytesPerRow: width * 4,
+                      space: srgbColorSpace,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  ) else {
+                return false
+            }
+
+            ctx.setShouldAntialias(true)
+            ctx.setAllowsFontSmoothing(false)
+
+            if style == .whiteTextBlackOutline {
+                ctx.setTextDrawingMode(.stroke)
+                ctx.setStrokeColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)
+                ctx.setLineWidth(strokeWidth)
+                ctx.setLineJoin(.round)
+                ctx.setLineCap(.round)
+                ctx.textMatrix = .identity
+                ctx.textPosition = CGPoint(x: drawX, y: baselineY)
+                CTLineDraw(line, ctx)
+            }
+
+            let fillGray: CGFloat = (style == .blackText) ? 0.0 : 1.0
+            ctx.setTextDrawingMode(.fill)
+            ctx.setFillColor(red: fillGray, green: fillGray, blue: fillGray, alpha: 1.0)
+            ctx.textMatrix = .identity
+            ctx.textPosition = CGPoint(x: drawX, y: baselineY)
+            CTLineDraw(line, ctx)
+            return true
+        }
+        guard drew else { return nil }
+
+        let count = width * height
+        let inv255: Float = 1.0 / 255.0
+        for i in 0..<count {
+            let p = i * 4
+            let aByte = rgba[p + 3]
+            if aByte == 0 {
+                continue
+            }
+            if aByte == 255 {
+                buffer[i] = Float(rgba[p]) * inv255
+            } else {
+                let a = Float(aByte) * inv255
+                let premul = Float(rgba[p]) * inv255
+                buffer[i] = min(max(premul + buffer[i] * (1.0 - a), 0.0), 1.0)
+            }
+        }
+
+        return style
+    }
+
     // MARK: - Quantization, Job Registration & WYSIWYG Preview
 
     private static func finalizeOutput(
@@ -1052,7 +1263,8 @@ public enum PhotoPrintProcessor {
         width: Int,
         height: Int,
         renderMode: PrintRenderMode,
-        topRegistrationShift: Int
+        topRegistrationShift: Int,
+        captionStyle: PhotoCaptionStyle? = nil
     ) -> ProcessedPrintOutput? {
         let count = width * height
         guard count > 0, luminance.count == count else { return nil }
@@ -1099,7 +1311,8 @@ public enum PhotoPrintProcessor {
             heightPx: height,
             previewCGImage: previewCG,
             job: job,
-            meanLuminance: meanLum
+            meanLuminance: meanLum,
+            captionStyle: captionStyle
         )
     }
 
